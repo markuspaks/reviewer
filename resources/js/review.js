@@ -114,7 +114,9 @@ if (review) {
             link.dataset.draftIndex = index;
             const where = document.createElement('span');
             where.className = 'draft-where';
-            where.textContent = draftLabel(comment);
+            // A reply in a resolved thread, which is folded to its first line until shown (see showComment).
+            const inResolved = comment.closest('.thread')?.classList.contains('is-resolved');
+            where.textContent = draftLabel(comment) + (inResolved ? ' · resolved thread' : '');
             const text = document.createElement('span');
             text.className = 'draft-text';
             text.textContent = comment.querySelector('.comment-raw')?.value.slice(0, 80) ?? '';
@@ -182,12 +184,7 @@ if (review) {
         applyFolding();
     };
 
-    const showThread = (thread) => {
-        if (thread.classList.contains('is-resolved')) {
-            expandThread(thread, true);
-        }
-        showComment(thread.querySelector(':scope > .comment'));
-    };
+    const showThread = (thread) => showComment(thread.querySelector(':scope > .comment'));
 
     // A comment hidden because its section of the comments column is folded up: unfold the section to get to it.
     const unfoldTo = (comment) => {
@@ -208,6 +205,11 @@ if (review) {
 
     const showComment = (comment) => {
         unfoldTo(comment);
+        // A resolved thread is folded to the first line of its first comment, with its replies (an unsent one too) hidden.
+        const thread = comment.closest('.thread');
+        if (thread?.classList.contains('is-resolved') && !thread.classList.contains('is-expanded')) {
+            expandThread(thread, true);
+        }
         const file = comment.closest('.diff-file');
         file?.classList.remove('is-collapsed');
         if (file && comment.closest('.diff-expanded') && fileView(file) === 'diff') {
@@ -312,7 +314,8 @@ if (review) {
             thread.querySelector(':scope > .thread-footer .js-thread-resolution').replaceWith(htmlToElement(data.html));
             thread.classList.toggle('is-resolved', data.resolved);
             expandThread(thread, false);
-            refreshThreads();
+            // Also the unsent comments list: a reply in a resolved thread is labelled as such there.
+            refreshDrafts();
         } catch (e) {
             button.classList.remove('is-loading');
             alert(errorMessage(e));
