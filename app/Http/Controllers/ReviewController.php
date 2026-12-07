@@ -21,16 +21,37 @@ class ReviewController extends Controller
 
     public function index(Request $request, Bitbucket $bitbucket): View
     {
-        $reviewer = $request->query('reviewer');
         $allPullRequests = $bitbucket->getAllPullRequests();
 
-        // Workspaces and repositories with open pull requests, with how many, for the filters.
-        $workspaces = [];
-        $repositories = [];
-        foreach ($allPullRequests as $pullRequest) {
-            $workspaces[$pullRequest->getWorkspace()] = ($workspaces[$pullRequest->getWorkspace()] ?? 0) + 1;
-            $repositories[$pullRequest->getRepository()] = ($repositories[$pullRequest->getRepository()] ?? 0) + 1;
+        // The reviewer counters come first and count all open pull requests: the filters below count within the
+        // selected reviewers. The counters show work items (Jira tickets; a pull request without one counts on its
+        // own), like the list.
+        $users = $bitbucket->getUsersWithAssignedPullRequests($bitbucket->getAllUsers(), $allPullRequests);
+        foreach ($users as $key => $user) {
+            $users[$key]['work_items'] = count(PullRequestGroup::fromPullRequests($user['pull_requests']));
         }
+
+        // Several reviewers, comma-separated; a pull request matches when any of them is assigned. Unknown ones are ignored.
+        $reviewers = array_values(array_filter(
+            explode(',', (string) $request->query('reviewer')),
+            fn($uuid) => array_key_exists($uuid, $users),
+        ));
+        $pullRequests = $reviewers === [] ? $allPullRequests : array_values(array_filter(
+            $allPullRequests,
+            fn(PullRequest $pullRequest) => self::hasAssignee($pullRequest, $reviewers),
+        ));
+
+        // Workspaces and repositories with open pull requests, with how many within the selected reviewers, for the filters.
+        $workspaces = self::countBy(
+            array_map(fn(PullRequest $pullRequest) => $pullRequest->getWorkspace(), $allPullRequests),
+            $pullRequests,
+            fn(PullRequest $pullRequest) => $pullRequest->getWorkspace(),
+        );
+        $repositories = self::countBy(
+            array_map(fn(PullRequest $pullRequest) => $pullRequest->getRepository(), $allPullRequests),
+            $pullRequests,
+            fn(PullRequest $pullRequest) => $pullRequest->getRepository(),
+        );
         ksort($workspaces, SORT_NATURAL | SORT_FLAG_CASE);
         ksort($repositories, SORT_NATURAL | SORT_FLAG_CASE);
 
@@ -44,41 +65,25 @@ class ReviewController extends Controller
             $repositories = array_filter($repositories, fn($name) => str_starts_with($name, "$workspace/"), ARRAY_FILTER_USE_KEY);
         }
 
-        // Workspace, repository and author filters, before the reviewer one: the reviewer counters count within them.
-        $pullRequests = array_values(array_filter($allPullRequests, fn(PullRequest $pullRequest) =>
+        $inWorkspaceAndRepository = fn(PullRequest $pullRequest) =>
             ($workspace === null || $pullRequest->getWorkspace() === $workspace)
-            && ($repository === null || $pullRequest->getRepository() === $repository)
-        ));
+            && ($repository === null || $pullRequest->getRepository() === $repository);
+        $pullRequests = array_values(array_filter($pullRequests, $inWorkspaceAndRepository));
 
-        // Authors of the pull requests within the workspace and repository filters, with how many.
-        $authors = [];
-        foreach ($pullRequests as $pullRequest) {
-            $author = $pullRequest->getAuthor();
-            $authors[$author['uuid']] ??= ['user' => $author, 'count' => 0];
-            $authors[$author['uuid']]['count']++;
+        // Authors of the pull requests within the workspace and repository filters, with how many within the selected reviewers.
+        $authorUsers = [];
+        foreach (array_filter($allPullRequests, $inWorkspaceAndRepository) as $pullRequest) {
+            $authorUsers[$pullRequest->getAuthor()['uuid']] = $pullRequest->getAuthor();
+        }
+        $authors = self::countBy(array_keys($authorUsers), $pullRequests, fn(PullRequest $pullRequest) => $pullRequest->getAuthor()['uuid']);
+        foreach ($authors as $uuid => $counts) {
+            $authors[$uuid]['user'] = $authorUsers[$uuid];
         }
         uasort($authors, fn($a, $b) => strnatcasecmp(self::userName($a['user']), self::userName($b['user'])));
 
         $author = array_key_exists((string) $request->query('author'), $authors) ? $request->query('author') : null;
         if ($author !== null) {
             $pullRequests = array_values(array_filter($pullRequests, fn(PullRequest $pullRequest) => $pullRequest->getAuthor()['uuid'] === $author));
-        }
-        $users = $bitbucket->getUsersWithAssignedPullRequests($bitbucket->getAllUsers(), $pullRequests);
-        // The counters show work items (Jira tickets; a pull request without one counts on its own), like the list.
-        foreach ($users as $key => $user) {
-            $users[$key]['work_items'] = count(PullRequestGroup::fromPullRequests($user['pull_requests']));
-        }
-
-        if ($reviewer) {
-            $pullRequests = array_filter($pullRequests, function ($pullRequest) use ($reviewer) {
-                foreach ($pullRequest->getAssignees() as $assignee) {
-                    if ($assignee['uuid'] === $reviewer) {
-                        return true;
-                    }
-                }
-
-                return false;
-            });
         }
 
         $sort = array_key_exists((string) $request->query('sort'), self::SORTS) ? $request->query('sort') : array_key_first(self::SORTS);
@@ -99,8 +104,46 @@ class ReviewController extends Controller
                 'author' => $author,
                 'sort' => $sort === array_key_first(self::SORTS) ? null : $sort,
             ]),
-            'reviewer' => $reviewer,
+            'reviewers' => $reviewers,
         ]);
+    }
+
+    /**
+     * Whether any of the reviewers is assigned to the pull request.
+     *
+     * @param string[] $reviewers user UUIDs
+     */
+    protected static function hasAssignee(PullRequest $pullRequest, array $reviewers): bool
+    {
+        foreach ($pullRequest->getAssignees() as $assignee) {
+            if (in_array($assignee['uuid'], $reviewers, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Work items (Jira tickets; a pull request without one counts on its own) and pull requests per key.
+     * Every key is present, with zeros when none of the pull requests has it.
+     *
+     * @param string[] $keys
+     * @param PullRequest[] $pullRequests
+     * @param callable(PullRequest): string $keyOf
+     * @return array<string, array{tickets: int, pull_requests: int}>
+     */
+    protected static function countBy(array $keys, array $pullRequests, callable $keyOf): array
+    {
+        $byKey = array_fill_keys($keys, []);
+        foreach ($pullRequests as $pullRequest) {
+            $byKey[$keyOf($pullRequest)][] = $pullRequest;
+        }
+
+        return array_map(fn(array $keyPullRequests) => [
+            'tickets' => count(PullRequestGroup::fromPullRequests($keyPullRequests)),
+            'pull_requests' => count($keyPullRequests),
+        ], $byKey);
     }
 
     /**

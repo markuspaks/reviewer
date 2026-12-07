@@ -3,23 +3,43 @@
 
 @section('content')
 
+    {{-- Reviewers: click to select, click again to deselect; several can be selected. The filters below count within them. --}}
+    <div class="counters">
+        @foreach($users as $user)
+            @php
+                $pullRequestCount = count($user['pull_requests']);
+                $countTitle = "{$user['nickname']}: {$user['work_items']} " . ($user['work_items'] === 1 ? 'work item' : 'work items')
+                    . ", $pullRequestCount " . ($pullRequestCount === 1 ? 'pull request' : 'pull requests');
+                $isSelected = in_array($user['uuid'], $reviewers, true);
+                $toggled = $isSelected ? array_diff($reviewers, [$user['uuid']]) : [...$reviewers, $user['uuid']];
+            @endphp
+            <a class="counter @if($isSelected) is-selected @endif"
+               href="{{ route('reviews.index', $filters + array_filter(['reviewer' => implode(',', $toggled)])) }}"
+               title="{{ $countTitle }}">
+                <img class="avatar" src="{{ $user['links']['avatar']['href'] }}"
+                     alt="{{ $user['nickname'] }}"> {{ $user['work_items'] }}
+            </a>
+        @endforeach
+    </div>
+
+    {{-- Filter counts are work items (Jira tickets), with pull requests in brackets. --}}
     <form class="review-filters" method="get" action="{{ route('reviews.index') }}">
-        @if($reviewer)
-            <input type="hidden" name="reviewer" value="{{ $reviewer }}">
+        @if($reviewers)
+            <input type="hidden" name="reviewer" value="{{ implode(',', $reviewers) }}">
         @endif
         <div class="select is-small">
             <select name="workspace" aria-label="Workspace" class="js-filter-workspace">
                 <option value="">All workspaces</option>
-                @foreach($workspaces as $name => $count)
-                    <option value="{{ $name }}" @selected(($filters['workspace'] ?? null) === $name)>{{ $name }} ({{ $count }})</option>
+                @foreach($workspaces as $name => $counts)
+                    <option value="{{ $name }}" @selected(($filters['workspace'] ?? null) === $name)>{{ $name }} {{ $counts['tickets'] }} ({{ $counts['pull_requests'] }})</option>
                 @endforeach
             </select>
         </div>
         <div class="select is-small">
             <select name="repository" aria-label="Repository" class="js-filter-repository">
                 <option value="">All repositories</option>
-                @foreach($repositories as $name => $count)
-                    <option value="{{ $name }}" @selected(($filters['repository'] ?? null) === $name)>{{ $name }} ({{ $count }})</option>
+                @foreach($repositories as $name => $counts)
+                    <option value="{{ $name }}" @selected(($filters['repository'] ?? null) === $name)>{{ $name }} {{ $counts['tickets'] }} ({{ $counts['pull_requests'] }})</option>
                 @endforeach
             </select>
         </div>
@@ -27,7 +47,7 @@
             <select name="author" aria-label="Author">
                 <option value="">All authors</option>
                 @foreach($authors as $uuid => $author)
-                    <option value="{{ $uuid }}" @selected(($filters['author'] ?? null) === $uuid)>{{ $author['user']['display_name'] ?? $author['user']['nickname'] }} ({{ $author['count'] }})</option>
+                    <option value="{{ $uuid }}" @selected(($filters['author'] ?? null) === $uuid)>{{ $author['user']['display_name'] ?? $author['user']['nickname'] }} {{ $author['tickets'] }} ({{ $author['pull_requests'] }})</option>
                 @endforeach
             </select>
         </div>
@@ -39,26 +59,10 @@
             </select>
         </div>
         <noscript><button class="button is-small" type="submit">Filter</button></noscript>
-        @if(array_diff_key($filters, ['sort' => true]) || $reviewer)
+        @if(array_diff_key($filters, ['sort' => true]) || $reviewers)
             <a class="button is-small is-text" href="{{ route('reviews.index', array_intersect_key($filters, ['sort' => true])) }}">Show all</a>
         @endif
     </form>
-
-    <div class="counters">
-        @foreach($users as $user)
-            @php
-                $pullRequestCount = count($user['pull_requests']);
-                $countTitle = "{$user['nickname']}: {$user['work_items']} " . ($user['work_items'] === 1 ? 'work item' : 'work items')
-                    . ", $pullRequestCount " . ($pullRequestCount === 1 ? 'pull request' : 'pull requests');
-            @endphp
-            <a class="counter @if($reviewer === $user['uuid']) is-selected @endif"
-               href="{{ route('reviews.index', $filters + ['reviewer' => $user['uuid']]) }}"
-               title="{{ $countTitle }}">
-                <img class="avatar" src="{{ $user['links']['avatar']['href'] }}"
-                     alt="{{ $user['nickname'] }}"> {{ $user['work_items'] }}
-            </a>
-        @endforeach
-    </div>
 
     <div>
         <table class="reviews">
