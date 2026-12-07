@@ -14,12 +14,13 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $id
  * @property string|null $repository workspace/repository; null for a global file
  * @property string $name
+ * @property string $kind one of KINDS
  * @property string $content
  * @property string|null $updated_by a person's name, or an agent's model and effort
  */
 class AgentFile extends Model
 {
-    protected $fillable = ['repository', 'name', 'content', 'updated_by'];
+    protected $fillable = ['repository', 'name', 'kind', 'content', 'updated_by'];
 
     public function scopeGlobal(Builder $query): void
     {
@@ -47,12 +48,33 @@ class AgentFile extends Model
                     ? $query->whereNull('repository')
                     : $query->where('repository', $repository))->ignore($ignore),
             ],
+            'kind' => ['required', 'in:' . implode(',', self::KINDS)],
             'content' => ['required', 'string', 'max:' . self::MAX_LENGTH],
         ];
     }
 
     /** Largest file, in characters. */
     public const MAX_LENGTH = 200000;
+
+    /**
+     * Kinds of files: code says what correct code looks like and goes to everyone (developing agents follow it, reviewers
+     * check against it); review says how to review and goes to reviewing agents only.
+     */
+    public const KIND_CODE = 'code';
+    public const KIND_REVIEW = 'review';
+    public const KINDS = [self::KIND_CODE, self::KIND_REVIEW];
+
+    /** Whether the file applies to the given kind of work: code files apply to both, review files to reviewing only. */
+    public function isOfKind(string $kind): bool
+    {
+        return $this->kind === self::KIND_CODE || $this->kind === $kind;
+    }
+
+    /** The kind a name suggests: review-* is review, anything else code. */
+    public static function kindFromName(string $name): string
+    {
+        return str_starts_with(strtolower($name), self::KIND_REVIEW . '-') ? self::KIND_REVIEW : self::KIND_CODE;
+    }
 
     public function isGlobal(): bool
     {

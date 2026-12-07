@@ -4,15 +4,17 @@ namespace App\Mcp\Servers;
 
 use App\Mcp\Tools\AddReviewComment;
 use App\Mcp\Tools\DeleteReviewComments;
+use App\Mcp\Tools\DevelopTicket;
 use App\Mcp\Tools\EditReviewComment;
 use App\Mcp\Tools\GetPreviousComments;
 use App\Mcp\Tools\GetPullRequest;
 use App\Mcp\Tools\GetPullRequestComments;
 use App\Mcp\Tools\GetPullRequestDiff;
-use App\Mcp\Tools\GetTicket;
 use App\Mcp\Tools\ListAgentFiles;
 use App\Mcp\Tools\ResolveCommentThread;
+use App\Mcp\Tools\ReviewTicket;
 use App\Mcp\Tools\SaveAgentFile;
+use App\Mcp\Tools\SelfReview;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
 use Laravel\Mcp\Server\Attributes\Name;
@@ -21,29 +23,25 @@ use Laravel\Mcp\Server\Attributes\Version;
 #[Name('Reviewer')]
 #[Version('1.0.0')]
 #[Instructions(<<<'TEXT'
-    Reviewer helps review the team's Bitbucket pull requests for a Jira ticket.
-    1. Call get_ticket with the ticket number: the ticket, its open pull requests, and the team's files for agents.
-       Follow the rules in those files; repository files apply only to their repository.
-    2. For each pull request, read the changes with get_pull_request_diff and the discussion with get_pull_request_comments.
-    3. Add findings with add_review_comment, on the exact file and line where possible, one issue per comment.
-       Explain each issue on its own merits; don't refer to the files for agents or their names (e.g. "per review-rules.md").
-       Don't call something missing because a local checkout lacks it: that checkout may be outdated or on another branch.
-       Look for it in the ticket's pull requests in the other repositories, and say which one is missing it (or that none
-       of the ticket's pull requests adds it); never mention the local checkout in a comment.
-       Always pass your model name and reasoning effort. Comments are saved unsent; the human reviewer checks and sends them.
-       To fix or withdraw your own unsent comments (listed as drafts by get_pull_request_comments), use edit_review_comment
-       or delete_review_comments; the reviewer's own comments can't be changed.
-    4. Resolve a thread (or reopen one) with resolve_comment_thread and the id of its first comment. Unlike comments
-       this acts in Bitbucket at once, as the reviewer: do it when the reviewer asks you to, or only as the team's
-       files for agents allow.
+    Reviewer works with the team's Jira tickets and their Bitbucket pull requests. Two workflows, each started with a ticket number:
+    - Review ("review ABC-123"): call review_ticket. Its answer has the ticket, its open pull requests, the team's rules and
+      the review procedure (read the diffs and comments, then add unsent comments for the human reviewer to check and send).
+    - Develop ("develop ABC-123"): call develop_ticket with the repositories you have checked out. Its answer has the ticket,
+      the team's code rules and the develop procedure: implement the ticket, then loop through self_review (fix, review again)
+      until a round finds nothing, then push and open the pull requests.
+    Follow the procedure the answer gives. Repository rules apply only to their repository. For a pull request without a
+    ticket, start with get_pull_request. Always pass your model name and reasoning effort where a tool asks for them.
     To learn what the team's reviewers ask for, read get_previous_comments for a repository (pass the changed files as paths).
-    When asked, turn recurring feedback into rules with save_agent_file (global, or for one repository); read the existing
-    files with list_agent_files first and don't duplicate them.
+    When asked, turn recurring feedback into rules with save_agent_file (global, or for one repository), with a kind: "code"
+    says what correct code looks like (developers follow it, reviewers check against it), "review" says how to review.
+    Read the existing files with list_agent_files first and don't duplicate them.
     TEXT)]
 class ReviewerServer extends Server
 {
     protected array $tools = [
-        GetTicket::class,
+        ReviewTicket::class,
+        DevelopTicket::class,
+        SelfReview::class,
         GetPullRequest::class,
         GetPullRequestDiff::class,
         GetPullRequestComments::class,

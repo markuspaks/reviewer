@@ -2,6 +2,7 @@
 <details class="agent-file" id="file-{{ $file->id }}">
     <summary>
         <strong>{{ $file->name }}</strong>
+        <span class="tag is-light">{{ $kinds[$file->kind] ?? $file->kind }}</span>
         <span class="has-text-grey">
             · {{ Number::fileSize(strlen($file->content)) }} · updated {{ $file->updated_at->diffForHumans() }}
             @if($file->updated_by) by {{ $file->updated_by }} @endif
@@ -23,6 +24,15 @@
             </div>
             <div class="column">
                 <input class="input is-small" type="text" name="name" value="{{ $file->name }}" required maxlength="255" aria-label="Name">
+            </div>
+            <div class="column is-2">
+                <div class="select is-fullwidth is-small">
+                    <select name="kind" aria-label="Kind">
+                        @foreach($kinds as $kind => $label)
+                            <option value="{{ $kind }}" @selected($file->kind === $kind)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
         </div>
         <textarea class="textarea agent-file-content" name="content" rows="14" required maxlength="{{ $maxLength }}" aria-label="Content">{{ $file->content }}</textarea>

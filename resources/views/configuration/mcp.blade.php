@@ -52,6 +52,7 @@ bearer_token_env_var = "REVIEWER_MCP_TOKEN"</pre>
     }
   }
 }</pre>
-        <p class="help">Then ask, for example: <em>Review ticket ABC-123 with the reviewer MCP and add your comments.</em></p>
+        <p class="help">Then ask, for example: <em>Review ticket ABC-123 with the reviewer MCP and add your comments</em>, or, in a checkout,
+            <em>Develop ticket ABC-123 with the reviewer MCP</em>: the agent implements it, reviews and fixes its own changes against the team's rules, then opens the pull request.</p>
     </details>
 </section>

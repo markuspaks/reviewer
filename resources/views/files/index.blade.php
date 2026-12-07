@@ -10,6 +10,8 @@
     <p class="subtitle is-6">
         Rules and notes AI agents get through the MCP server together with a ticket's pull requests:
         global files for every pull request, repository files only for pull requests in that repository.
+        A file's kind says who gets it: <em>code</em> (what correct code looks like) goes to agents developing a ticket and to
+        reviewers; <em>review</em> (how to review) goes to reviewers only.
         <a href="{{ url('configuration') }}#mcp">Connect an agent</a>.
     </p>
 
@@ -38,6 +40,19 @@
                         <input class="input" type="text" name="name" id="new-name" value="{{ old('name') }}"
                                placeholder="review-rules.md" required maxlength="255">
                         @error('name') <p class="help is-danger">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+                <div class="column is-2">
+                    <div class="field">
+                        <label class="label" for="new-kind">Kind</label>
+                        <div class="select is-fullwidth">
+                            <select name="kind" id="new-kind">
+                                @foreach($kinds as $kind => $label)
+                                    <option value="{{ $kind }}" @selected(old('kind', \App\Models\AgentFile::KIND_CODE) === $kind)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @error('kind') <p class="help is-danger">{{ $message }}</p> @enderror
                     </div>
                 </div>
                 <div class="column is-narrow">

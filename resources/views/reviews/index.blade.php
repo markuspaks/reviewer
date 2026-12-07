@@ -79,7 +79,7 @@
                         @if($issueKey = $group->getIssueKey())
                             {{ $issueKey }}
                             <button type="button" class="copy-prompt js-copy"
-                                    data-copy="Review ticket {{ $issueKey }} with the reviewer MCP: start with get_ticket, read each pull request's diff and comments, then add your findings as review comments."
+                                    data-copy="Review ticket {{ $issueKey }} with the reviewer MCP: start with review_ticket, read each pull request's diff and comments, then add your findings as review comments."
                                     title="Copy a prompt for an AI agent to review {{ $issueKey }} with the reviewer MCP"
                                     aria-label="Copy AI review prompt for {{ $issueKey }}">
                                 <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">

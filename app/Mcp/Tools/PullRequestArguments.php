@@ -20,7 +20,7 @@ class PullRequestArguments
     public static function schema(JsonSchema $schema): array
     {
         return [
-            'repository' => $schema->string()->description('Repository as workspace/repository, e.g. "acme/api" (from get_ticket).')->required(),
+            'repository' => $schema->string()->description('Repository as workspace/repository, e.g. "acme/api" (from review_ticket).')->required(),
             'pull_request_id' => $schema->integer()->description('Pull request number in that repository.')->required(),
         ];
     }
@@ -28,6 +28,6 @@ class PullRequestArguments
     public static function notFound(string $repository, int $id): string
     {
         return "No open pull request $repository #$id in Reviewer. Only open pull requests are synced (every few minutes); "
-            . 'check the repository and number with get_ticket.';
+            . 'check the repository and number with review_ticket.';
     }
 }

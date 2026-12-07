@@ -57,11 +57,12 @@ class ReviewContext
     }
 
     /**
-     * Global files, then the files of each of the given repositories.
+     * Global files, then the files of each of the given repositories. With a kind (AgentFile::KIND_*), only the files
+     * of that kind and the files without a kind prefix.
      *
      * @param string[] $repositories
      */
-    public static function files(array $repositories): string
+    public static function files(array $repositories, ?string $kind = null): string
     {
         $repositories = array_values(array_unique($repositories));
         /** @var Collection<int, AgentFile> $files */
@@ -70,21 +71,31 @@ class ReviewContext
             ->orderByRaw('repository is not null')
             ->orderBy('repository')
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->when($kind !== null, fn(Collection $files) => $files->filter(fn(AgentFile $file) => $file->isOfKind($kind)));
 
+        $what = match ($kind) {
+            AgentFile::KIND_CODE => 'code rules',
+            AgentFile::KIND_REVIEW => 'review rules',
+            default => 'files for agents',
+        };
+        $where = $repositories ? implode(', ', $repositories) : 'these repositories';
         if ($files->isEmpty()) {
-            return "## Files for agents\n\nNo global files, and none for " . ($repositories ? implode(', ', $repositories) : 'these repositories') . '.';
+            return "## Files for agents\n\nNo global $what, and none for $where.";
         }
 
-        $out = "## Files for agents\n\nRules and notes from the team. Follow them when reviewing, but don't name these files in comments. "
-            . "Global files apply to every repository; repository files only to that repository.\n";
+        $out = "## Files for agents\n\n" . match ($kind) {
+            AgentFile::KIND_CODE => "The team's code rules: what a correct change looks like. Follow them in every change you make.",
+            AgentFile::KIND_REVIEW => "The team's review rules: how to check a change. Follow them when reviewing.",
+            default => "Rules and notes from the team. Follow them when reviewing, but don't name these files in comments.",
+        } . " Global files apply to every repository; repository files only to that repository.\n";
         foreach ($files as $file) {
-            $scope = $file->isGlobal() ? 'global' : "repository {$file->repository}";
+            $scope = ($file->isGlobal() ? 'global' : "repository {$file->repository}") . ($kind === null ? ", {$file->kind}" : '');
             $out .= "\n### {$file->name} ($scope)\n\n" . rtrim($file->content) . "\n";
         }
         $missing = array_diff($repositories, $files->pluck('repository')->filter()->all());
         if ($missing) {
-            $out .= "\n(No repository files for " . implode(', ', $missing) . '.)';
+            $out .= "\n(No repository $what for " . implode(', ', $missing) . '.)';
         }
 
         return $out;

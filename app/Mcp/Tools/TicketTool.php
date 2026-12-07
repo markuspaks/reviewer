@@ -3,55 +3,91 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\ReviewContext;
+use App\Models\AgentFile;
 use App\Models\JiraIssue;
 use App\Models\PullRequestSnapshot;
 use App\Services\Jira;
 use App\Support\AdfToMarkdown;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tool;
-use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[IsReadOnly]
-#[Description(<<<'TEXT'
-    Everything needed to review a Jira ticket: the ticket (summary, status, people, description, comments), all its open
-    pull requests in Bitbucket (repository, id, branches, reviewers, pipeline, description), and the team's files for agents
-    (global rules plus the rules of each repository with a pull request). Start a review here, then read each pull request's
-    diff with get_pull_request_diff and its comments with get_pull_request_comments.
-    TEXT)]
-class GetTicket extends Tool
+/**
+ * Shared by the tools that start a workflow from a Jira ticket: the ticket itself, its open pull requests and
+ * the repositories argument.
+ */
+abstract class TicketTool extends Tool
 {
-    protected string $name = 'get_ticket';
+    /** Most repositories in one call. */
+    protected const MAX_REPOSITORIES = 10;
 
     public function __construct(protected Jira $jira)
     {
     }
 
-    public function handle(Request $request): Response
+    protected static function ticketRules(): array
     {
-        $request->validate(['ticket' => ['required', 'string', 'max:500']]);
-        $key = Jira::findIssueKey(strtoupper(trim($request->get('ticket'))));
-        if ($key === null) {
-            return Response::error('No ticket number found in "' . $request->get('ticket') . '". Use a Jira key such as ABC-123.');
-        }
+        return ['ticket' => ['required', 'string', 'max:500']];
+    }
 
-        $snapshots = PullRequestSnapshot::where('jira_issue_key', $key)->orderBy('repository')->orderBy('pull_request_id')->get();
-        $userUuid = $request->user()->uuid;
+    protected static function repositoriesRules(bool $required): array
+    {
+        return [
+            'repositories' => [$required ? 'required' : 'nullable', 'array', 'min:1', 'max:' . self::MAX_REPOSITORIES],
+            'repositories.*' => ['string', 'distinct', ...array_diff(AgentFile::rules(null)['repository'], ['nullable'])],
+        ];
+    }
 
-        // Read the ticket from the Jira site of its pull requests' workspace.
-        $workspaces = $snapshots->map(fn($s) => explode('/', $s->repository, 2)[0])->unique()->values()->all();
-        $out = $this->ticket($key, $workspaces) . "\n\n## Open pull requests (" . $snapshots->count() . ")\n\n";
-        $out .= $snapshots->isEmpty()
+    protected static function repositoriesMessages(): array
+    {
+        return [
+            'repositories.*.regex' => 'Each repository is workspace/repository, e.g. "acme/api" (the Bitbucket remote of your checkout).',
+            'repositories.required' => 'Pass the repositories you have checked out for this ticket, as workspace/repository.',
+        ];
+    }
+
+    protected static function ticketSchema(JsonSchema $schema): array
+    {
+        return ['ticket' => $schema->string()->description('Jira ticket number, such as ABC-123 (a Jira link works too).')->required()];
+    }
+
+    protected static function repositoriesSchema(JsonSchema $schema, string $description, bool $required): array
+    {
+        $type = $schema->array()->items($schema->string())->description($description);
+
+        return ['repositories' => $required ? $type->required() : $type];
+    }
+
+    /** The Jira key in the ticket argument, or an error response. */
+    protected function issueKey(Request $request): string|Response
+    {
+        $key = Jira::findIssueKey(strtoupper(trim((string) $request->get('ticket'))));
+
+        return $key ?? Response::error('No ticket number found in "' . $request->get('ticket') . '". Use a Jira key such as ABC-123.');
+    }
+
+    /** @return Collection<int, PullRequestSnapshot> the ticket's open pull requests */
+    protected function snapshots(string $key): Collection
+    {
+        return PullRequestSnapshot::where('jira_issue_key', $key)->orderBy('repository')->orderBy('pull_request_id')->get();
+    }
+
+    /** @return string[] workspace/repository of each of the pull requests */
+    protected static function repositoriesOf(Collection $snapshots): array
+    {
+        return $snapshots->pluck('repository')->unique()->values()->all();
+    }
+
+    protected function pullRequests(Collection $snapshots, string $key, string $userUuid): string
+    {
+        return "## Open pull requests (" . $snapshots->count() . ")\n\n" . ($snapshots->isEmpty()
             ? "No open pull requests mention $key in their title or branch."
-            : $snapshots->map(fn($s) => ReviewContext::pullRequest($s, $userUuid))->implode("\n\n");
-        $out .= "\n\n" . ReviewContext::files($snapshots->pluck('repository')->all());
-
-        return Response::text($out);
+            : $snapshots->map(fn(PullRequestSnapshot $s) => ReviewContext::pullRequest($s, $userUuid))->implode("\n\n"));
     }
 
     /**
@@ -151,10 +187,9 @@ class GetTicket extends Tool
             : 'Not synced yet.';
     }
 
-    public function schema(JsonSchema $schema): array
+    /** @param string[] $workspaces */
+    protected static function workspacesOf(array $repositories): array
     {
-        return [
-            'ticket' => $schema->string()->description('Jira ticket number, such as ABC-123 (a Jira link works too).')->required(),
-        ];
+        return array_values(array_unique(array_map(fn($r) => explode('/', $r, 2)[0], $repositories)));
     }
 }

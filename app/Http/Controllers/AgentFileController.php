@@ -12,6 +12,12 @@ use Illuminate\Http\Request;
  */
 class AgentFileController extends Controller
 {
+    /** The kinds as the Files page names them. */
+    public const KIND_LABELS = [
+        AgentFile::KIND_CODE => 'Code: everyone',
+        AgentFile::KIND_REVIEW => 'Review: reviewers only',
+    ];
+
     public function index(): View
     {
         $files = AgentFile::orderBy('name')->get();
@@ -20,6 +26,7 @@ class AgentFileController extends Controller
             'globalFiles' => $files->whereNull('repository')->values(),
             'repositoryFiles' => $files->whereNotNull('repository')->sortBy('repository', SORT_NATURAL | SORT_FLAG_CASE)->groupBy('repository'),
             'repositories' => AgentFile::knownRepositories(),
+            'kinds' => self::KIND_LABELS,
             'maxLength' => AgentFile::MAX_LENGTH,
         ]);
     }
@@ -53,6 +60,7 @@ class AgentFileController extends Controller
         return $request->validate(AgentFile::rules($request->input('repository'), $file), [
             'name.unique' => 'There is already a file with this name here.',
             'repository.regex' => 'Choose a repository from the list.',
+            'kind.in' => 'Choose a kind from the list.',
         ]) + ['updated_by' => $request->user()->name];
     }
 }

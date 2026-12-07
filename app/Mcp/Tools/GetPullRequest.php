@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsReadOnly]
 #[Description(<<<'TEXT'
     One open pull request (repository, branches, reviewers, pipeline, description) with the team's files for agents
-    (global rules plus that repository's rules). Use this for a pull request without a ticket; for a ticket use get_ticket.
+    (global rules plus that repository's rules). Use this for a pull request without a ticket; for a ticket use review_ticket.
     TEXT)]
 class GetPullRequest extends Tool
 {
@@ -29,7 +29,7 @@ class GetPullRequest extends Tool
 
         return Response::text(
             ReviewContext::pullRequest($snapshot, $request->user()->uuid)
-            . ($snapshot->jira_issue_key ? "\n\nTicket: {$snapshot->jira_issue_key} (get_ticket has the ticket and its other pull requests)." : '')
+            . ($snapshot->jira_issue_key ? "\n\nTicket: {$snapshot->jira_issue_key} (review_ticket has the ticket and its other pull requests)." : '')
             . "\n\n" . ReviewContext::files([$snapshot->repository])
         );
     }
