@@ -243,9 +243,10 @@ class Sync
             $comments = null;
             if ($this->needsComments($data)) {
                 // Comment activity changes the pull request's updated_on; the full sync re-reads them anyway.
+                // Sorted by id: a sort key that comments share (created_on, updated_on) loses some at a page boundary.
                 $comments = !$full && !$isChanged && $previous?->comments !== null
                     ? $previous->comments
-                    : $this->fetchAllPages("$path/pullrequests/{$data['id']}/comments", ['sort' => '-updated_on', 'pagelen' => 100]);
+                    : $this->fetchAllPages("$path/pullrequests/{$data['id']}/comments", ['sort' => 'id', 'pagelen' => 100]);
             }
 
             $snapshots[] = [

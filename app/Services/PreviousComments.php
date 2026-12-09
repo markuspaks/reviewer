@@ -79,7 +79,7 @@ class PreviousComments
         }
 
         foreach (array_chunk($missing, self::CONCURRENCY) as $chunk) {
-            $comments = $this->pool(array_map(fn(array $pr) => "$base/{$pr['id']}/comments?pagelen=100&sort=created_on", $chunk));
+            $comments = $this->pool(array_map(fn(array $pr) => "$base/{$pr['id']}/comments?pagelen=100&sort=id", $chunk));
             $needDiff = [];
             $failed = [];
             foreach ($chunk as $i => $pr) {

@@ -98,8 +98,10 @@ class BitbucketUserApi
         // single-comment endpoint gives them. The "next" links carry the fields and the page number along, so they
         // are followed as given: a query argument, even an empty one, would replace their query string, and the
         // first page would come back again and again.
+        // Sorted by id, which is unique and grows with time: comments sent as one review share their created_on,
+        // and at a page boundary Bitbucket then repeats some of them on the next page and skips as many others.
         $url = $this->path($workspace, $repository, $id) . '/comments?'
-            . http_build_query(['pagelen' => 100, 'sort' => 'created_on', 'fields' => '+values.resolution.*']);
+            . http_build_query(['pagelen' => 100, 'sort' => 'id', 'fields' => '+values.resolution.*']);
         $seen = [];
         while ($url !== null) {
             if (isset($seen[$url])) {
