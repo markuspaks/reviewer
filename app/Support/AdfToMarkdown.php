@@ -36,7 +36,8 @@ class AdfToMarkdown
             'rule' => "---\n\n",
             'panel' => '> **' . ucfirst($node['attrs']['panelType'] ?? 'note') . ":**\n" . preg_replace('/^/m', '> ', trim($this->blocks($content))) . "\n\n",
             'table' => $this->table($content) . "\n",
-            'mediaSingle', 'mediaGroup', 'media' => "[attachment]\n\n",
+            'mediaSingle', 'mediaGroup' => $this->blocks($content, $indent),
+            'media' => $indent . '[attachment' . (empty($node['attrs']['alt']) ? '' : ': ' . $node['attrs']['alt']) . "]\n\n",
             'expand', 'nestedExpand' => '**' . ($node['attrs']['title'] ?? '') . "**\n\n" . $this->blocks($content),
             default => isset($node['text']) || in_array($node['type'] ?? '', ['mention', 'emoji', 'inlineCard', 'hardBreak', 'status', 'date'], true)
                 ? $indent . $this->inline([$node]) . "\n\n"

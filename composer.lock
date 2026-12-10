@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "4995d6ba6ce1d8a6ade0ab613c368750",
+    "content-hash": "b06f9e77bd3a065529c0d082ac68ac8a",
     "packages": [
         {
             "name": "bitbucket/client",
@@ -9965,7 +9965,8 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.4"
+        "php": "^8.4",
+        "ext-gd": "*"
     },
     "platform-dev": {},
     "plugin-api-version": "2.11.0"

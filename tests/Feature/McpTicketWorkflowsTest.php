@@ -10,6 +10,7 @@ use App\Models\AgentFile;
 use App\Models\PullRequestSnapshot;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
@@ -117,6 +118,47 @@ class McpTicketWorkflowsTest extends TestCase
             ->assertOk()
             ->assertSee(['# Ticket ABC-123', 'acme/api #7: ABC-123 Add the thing', 'GLOBAL CODE RULE', 'API REVIEW RULE', '## How to review', 'add_review_comment'])
             ->assertDontSee(['UI REVIEW RULE', '## How to develop']);
+    }
+
+    public function test_develop_ticket_sends_every_attachment_of_the_ticket_after_the_text(): void
+    {
+        config(['services.jira' => ['url' => 'https://jira.example.com', 'email' => 'bot@example.com', 'api_token' => 'token']]);
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+        $zip = "PK\x03\x04\x00\xff\xfe";
+        Http::fake([
+            'jira.example.com/rest/api/3/issue/ABC-123*' => Http::response(['fields' => [
+                'summary' => 'Sending fails',
+                'description' => ['type' => 'doc', 'content' => [
+                    ['type' => 'mediaSingle', 'content' => [['type' => 'media', 'attrs' => ['alt' => 'error.png']]]],
+                ]],
+                'attachment' => [
+                    ['id' => '501', 'filename' => 'error.png', 'mimeType' => 'image/png', 'size' => 2048],
+                    ['id' => '502', 'filename' => 'server.log', 'mimeType' => 'text/plain', 'size' => 100],
+                    ['id' => '503', 'filename' => 'dump.zip', 'mimeType' => 'application/zip', 'size' => 4096],
+                    ['id' => '504', 'filename' => 'gone.pdf', 'mimeType' => 'application/pdf', 'size' => 4096],
+                ],
+            ]]),
+            'jira.example.com/rest/api/3/attachment/content/501' => Http::response($png),
+            'jira.example.com/rest/api/3/attachment/content/502' => Http::response('LOG LINE OF THE SERVER'),
+            'jira.example.com/rest/api/3/attachment/content/503' => Http::response($zip),
+            'jira.example.com/rest/api/3/attachment/content/504' => Http::response('', 404),
+        ]);
+
+        $response = ReviewerServer::actingAs($this->user())
+            ->tool(DevelopTicket::class, ['ticket' => 'ABC-123', 'repositories' => ['acme/api']]);
+
+        $response->assertOk()->assertSee(['[attachment: error.png]', '- error.png (image/png, 2 KB)', '- dump.zip (application/zip, 4 KB)',
+            'Attachment error.png:', base64_encode($png), 'Attachment server.log:', 'LOG LINE OF THE SERVER', 'Attachment dump.zip:',
+            'Attachment gone.pdf could not be downloaded from Jira.']);
+        $content = (fn() => $this->response->toArray()['result']['content'])->call($response);
+        $this->assertContains([
+            'type' => 'resource',
+            'resource' => [
+                'uri' => 'https://jira.example.com/rest/api/3/attachment/content/503',
+                'mimeType' => 'application/zip',
+                'blob' => base64_encode($zip),
+            ],
+        ], $content);
     }
 
     protected function user(): User

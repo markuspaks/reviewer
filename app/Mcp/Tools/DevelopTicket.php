@@ -7,6 +7,7 @@ use App\Models\AgentFile;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
+use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
@@ -23,7 +24,7 @@ class DevelopTicket extends TicketTool
 {
     protected string $name = 'develop_ticket';
 
-    public function handle(Request $request): Response
+    public function handle(Request $request): Response|ResponseFactory
     {
         $data = $request->validate(self::ticketRules() + self::repositoriesRules(false), self::repositoriesMessages());
         $key = $this->issueKey($request);
@@ -51,7 +52,7 @@ class DevelopTicket extends TicketTool
                 . 'their changes are part of the ticket, so read them (get_pull_request_diff) before changing what they use.';
         }
 
-        return Response::text(implode("\n\n", [
+        return $this->answer(implode("\n\n", [
             $this->ticket($key, self::workspacesOf($repositories)),
             $this->pullRequests($snapshots, $key, $request->user()->uuid),
             $scope,

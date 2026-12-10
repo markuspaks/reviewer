@@ -2,12 +2,14 @@
 
 namespace App\Mcp\Tools;
 
+use App\Mcp\FileResponse;
 use App\Mcp\ReviewContext;
 use App\Models\AgentFile;
 use App\Models\JiraIssue;
 use App\Models\PullRequestSnapshot;
 use App\Services\Jira;
 use App\Support\AdfToMarkdown;
+use App\Support\ImageFit;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Client\ConnectionException;
@@ -15,6 +17,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
+use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tool;
 
 /**
@@ -25,6 +28,12 @@ abstract class TicketTool extends Tool
 {
     /** Most repositories in one call. */
     protected const MAX_REPOSITORIES = 10;
+
+    /** @var array<int, array> the ticket's attachments (Jira's id, filename, mimeType) to send with the answer, set by ticket() */
+    protected array $attachments = [];
+
+    /** The Jira site the ticket was read from, set by ticket(). */
+    protected ?string $site = null;
 
     public function __construct(protected Jira $jira)
     {
@@ -175,7 +184,52 @@ abstract class TicketTool extends Tool
             }
         }
 
+        $this->site = $site;
+        $this->attachments = $f['attachment'] ?? [];
+        if ($this->attachments) {
+            $lines[] = '';
+            $lines[] = '## Attachments (' . count($this->attachments) . ')';
+            $lines[] = '';
+            $lines[] = 'Each file follows this text, after a line with its name.';
+            $lines[] = '';
+            foreach ($this->attachments as $attachment) {
+                $lines[] = '- ' . ($attachment['filename'] ?? '?') . ' (' . ($attachment['mimeType'] ?? '?') . ', '
+                    . (int) ceil(($attachment['size'] ?? 0) / 1024) . ' KB)';
+            }
+        }
+
         return implode("\n", $lines);
+    }
+
+    /**
+     * The answer of a ticket tool: its text, then every attachment of the ticket after a line with its file name.
+     * An image is sent as an image (scaled down to what an agent can take), a text file as text, any other file embedded.
+     */
+    protected function answer(string $text): Response|ResponseFactory
+    {
+        $responses = [Response::text($text)];
+        foreach ($this->attachments as $attachment) {
+            $name = $attachment['filename'] ?? '?';
+            $file = $this->jira->fetchAttachment((string) $attachment['id'], $this->site);
+            if ($file === null) {
+                $responses[] = Response::text("Attachment $name could not be downloaded from Jira.");
+                continue;
+            }
+
+            $image = ImageFit::fit($file);
+            $responses[] = Response::text("Attachment $name:");
+            $responses[] = match (true) {
+                $image !== null => Response::image(...$image),
+                mb_check_encoding($file, 'UTF-8') && !str_contains($file, "\0") => Response::text($file),
+                default => FileResponse::file(
+                    $file,
+                    $this->site . '/rest/api/3/attachment/content/' . rawurlencode((string) $attachment['id']),
+                    $attachment['mimeType'] ?? 'application/octet-stream'
+                ),
+            };
+        }
+
+        return count($responses) === 1 ? $responses[0] : Response::make($responses);
     }
 
     protected function localSummary(string $key): string

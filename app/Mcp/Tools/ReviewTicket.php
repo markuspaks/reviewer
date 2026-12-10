@@ -6,6 +6,7 @@ use App\Mcp\ReviewContext;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
+use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
@@ -21,7 +22,7 @@ class ReviewTicket extends TicketTool
 {
     protected string $name = 'review_ticket';
 
-    public function handle(Request $request): Response
+    public function handle(Request $request): Response|ResponseFactory
     {
         $request->validate(self::ticketRules());
         $key = $this->issueKey($request);
@@ -32,7 +33,7 @@ class ReviewTicket extends TicketTool
         $snapshots = $this->snapshots($key);
         $repositories = self::repositoriesOf($snapshots);
 
-        return Response::text(implode("\n\n", [
+        return $this->answer(implode("\n\n", [
             $this->ticket($key, self::workspacesOf($repositories)),
             $this->pullRequests($snapshots, $key, $request->user()->uuid),
             ReviewContext::files($repositories),

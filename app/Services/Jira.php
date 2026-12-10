@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\JiraIssue;
 use App\Models\Setting;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
@@ -106,7 +107,8 @@ class Jira
 
     /**
      * Full issue from Jira, live: summary, status, type, priority, people, labels, description and comments
-     * (rich text in Atlassian Document Format). Null when the issue doesn't exist or isn't visible.
+     * (rich text in Atlassian Document Format) and the list of attachments. Null when the issue doesn't exist or
+     * isn't visible.
      *
      * @throws \Illuminate\Http\Client\RequestException for other failures
      */
@@ -116,7 +118,7 @@ class Jira
             ->timeout(30)
             ->get('/rest/api/3/issue/' . rawurlencode($issueKey), [
                 'fields' => 'summary,status,issuetype,priority,assignee,reporter,labels,components,fixVersions,parent,'
-                    . 'subtasks,issuelinks,created,updated,description,comment',
+                    . 'subtasks,issuelinks,created,updated,description,comment,attachment',
             ]);
 
         if ($response->notFound()) {
@@ -124,6 +126,29 @@ class Jira
         }
 
         return $response->throw()->json();
+    }
+
+    /**
+     * The file of an issue attachment, or null when it can't be downloaded.
+     */
+    public function fetchAttachment(string $attachmentId, ?string $siteUrl = null): ?string
+    {
+        try {
+            $response = $this->client(Http::createPendingRequest(), $siteUrl)
+                ->timeout(30)
+                ->accept('*/*')
+                ->get('/rest/api/3/attachment/content/' . rawurlencode($attachmentId));
+        } catch (ConnectionException $e) {
+            Log::warning("Could not download Jira attachment $attachmentId: " . $e->getMessage());
+            return null;
+        }
+
+        if (!$response->successful()) {
+            Log::warning("Could not download Jira attachment $attachmentId: HTTP " . $response->status());
+            return null;
+        }
+
+        return $response->body();
     }
 
     /**
