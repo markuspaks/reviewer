@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Auth\Role;
+use App\Auth\Roles;
 use App\Models\BitbucketUser;
 use App\Models\User;
 use Illuminate\Console\Command;
@@ -10,17 +12,19 @@ use Illuminate\Validation\Rules\Password;
 use Illuminate\Support\Facades\Validator;
 
 /**
- * Create a login, or set a new password for one. Users are Bitbucket workspace members (as synced), so their
- * unsent comments, viewed files and approvals line up with Bitbucket.
+ * Create a login, set a new password for one, or change its roles. Users are Bitbucket workspace members (as synced),
+ * so their unsent comments, viewed files and approvals line up with Bitbucket.
  */
 class ManageUser extends Command
 {
     protected $signature = 'reviewer:user
         {email : Login email}
         {--member= : Bitbucket member (nickname or display name), when the user does not exist yet}
-        {--generate : Generate a password and print it, instead of asking for one}';
+        {--generate : Generate a password and print it, instead of asking for one}
+        {--role=* : Roles to give (replacing the current ones): developer, reviewer, code-rules-manager, review-rules-manager, configuration-manager. The first login gets every role, later new ones are reviewers}
+        {--keep-password : Change only the roles}';
 
-    protected $description = 'Create a Reviewer login, or set a new password for one';
+    protected $description = 'Create a Reviewer login, set a new password for one, or change its roles';
 
     public function handle(): int
     {
@@ -40,19 +44,44 @@ class ManageUser extends Command
             $this->warn("$email already exists ({$user->name}); --member is ignored.");
         }
 
-        $password = $this->option('generate') ? Str::password(20, symbols: false) : $this->askPassword();
-        if ($password === null) {
+        $created = !$user->exists;
+        $roles = $this->option('role');
+        if ($this->option('keep-password') && $created) {
+            $this->error("$email is new: it needs a password (drop --keep-password).");
+            return self::FAILURE;
+        }
+        if ($this->option('keep-password') && $roles === []) {
+            $this->error('Pass the roles to set with --role.');
             return self::FAILURE;
         }
 
-        $created = !$user->exists;
-        $user->password = $password;
+        $password = null;
+        if (!$this->option('keep-password')) {
+            $password = $this->option('generate') ? Str::password(20, symbols: false) : $this->askPassword();
+            if ($password === null) {
+                return self::FAILURE;
+            }
+            $user->password = $password;
+        }
         $user->save();
 
+        if ($created && $roles === []) {
+            $roles = Roles::defaultForNewUser();
+        }
+        if ($roles !== []) {
+            try {
+                Roles::assign($user, $roles);
+            } catch (\InvalidArgumentException $e) {
+                $this->error($e->getMessage());
+                return self::FAILURE;
+            }
+        }
+
         $this->info(($created ? 'Created' : 'Updated') . " the login for {$user->name} ($email).");
-        if ($this->option('generate')) {
+        if ($password !== null && $this->option('generate')) {
             $this->line("Password: $password");
         }
+        $this->line('Roles: ' . implode(', ', array_map(fn(string $role) => Role::LABELS[$role], $user->roleNames())));
         $this->line('They add their own Bitbucket API token on the Configuration page after logging in.');
 
         return self::SUCCESS;

@@ -35,9 +35,6 @@ class AgentFile extends Model
         $query->whereIn('repository', $repositories);
     }
 
-    /**
-     * Rules for the file fields, shared by the Files page and the MCP tool.
-     */
     public static function rules(?string $repository, ?self $ignore = null): array
     {
         return [
@@ -70,7 +67,6 @@ class AgentFile extends Model
         return $this->kind === self::KIND_CODE || $this->kind === $kind;
     }
 
-    /** The kind a name suggests: review-* is review, anything else code. */
     public static function kindFromName(string $name): string
     {
         return str_starts_with(strtolower($name), self::KIND_REVIEW . '-') ? self::KIND_REVIEW : self::KIND_CODE;
@@ -82,8 +78,6 @@ class AgentFile extends Model
     }
 
     /**
-     * All repositories the sync knows (workspace/repository), sorted.
-     *
      * @return string[]
      */
     public static function knownRepositories(): array

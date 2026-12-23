@@ -8,9 +8,9 @@ use App\Mcp\Tools\ReviewTicket;
 use App\Mcp\Tools\SelfReview;
 use App\Models\AgentFile;
 use App\Models\PullRequestSnapshot;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
 /**
@@ -19,7 +19,7 @@ use Tests\TestCase;
  */
 class McpTicketWorkflowsTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesUsers, RefreshDatabase;
 
     public function test_develop_ticket_gives_the_code_rules_of_the_passed_repositories_and_the_develop_procedure(): void
     {
@@ -159,15 +159,6 @@ class McpTicketWorkflowsTest extends TestCase
                 'blob' => base64_encode($zip),
             ],
         ], $content);
-    }
-
-    protected function user(): User
-    {
-        $user = new User(['name' => 'Jane', 'email' => 'jane@example.com']);
-        $user->uuid = '0b2f1c7e-1111-4222-8333-444455556666';
-        $user->save();
-
-        return $user;
     }
 
     protected function pullRequest(string $repository, int $id, string $key): PullRequestSnapshot

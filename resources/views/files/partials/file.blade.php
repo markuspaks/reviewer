@@ -1,4 +1,3 @@
-{{-- One agent file: name and size; opens to edit. --}}
 <details class="agent-file" id="file-{{ $file->id }}">
     <summary>
         <strong>{{ $file->name }}</strong>
@@ -8,6 +7,10 @@
             @if($file->updated_by) by {{ $file->updated_by }} @endif
         </span>
     </summary>
+    @php $editable = array_key_exists($file->kind, $manageableKinds); @endphp
+    @if(!$editable)
+        <pre class="agent-file-content">{{ $file->content }}</pre>
+    @else
     <form action="{{ url("files/{$file->id}") }}" method="post" class="agent-file-edit">
         @csrf
         @method('PUT')
@@ -28,7 +31,8 @@
             <div class="column is-2">
                 <div class="select is-fullwidth is-small">
                     <select name="kind" aria-label="Kind">
-                        @foreach($kinds as $kind => $label)
+                        {{-- Changing the kind needs the permission of both kinds, so only manageable kinds are offered. --}}
+                        @foreach($manageableKinds as $kind => $label)
                             <option value="{{ $kind }}" @selected($file->kind === $kind)>{{ $label }}</option>
                         @endforeach
                     </select>
@@ -46,4 +50,5 @@
         @csrf
         @method('DELETE')
     </form>
+    @endif
 </details>

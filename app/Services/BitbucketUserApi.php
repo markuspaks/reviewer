@@ -36,9 +36,6 @@ class BitbucketUserApi
         return static::withCredentials((string) $connection['username'], (string) $connection['password']);
     }
 
-    /**
-     * Calls with an Atlassian account email and API token (HTTP basic auth).
-     */
     public static function withCredentials(string $email, string $token): static
     {
         return new static(fn(PendingRequest $request) => $request->withBasicAuth($email, $token));
@@ -153,9 +150,6 @@ class BitbucketUserApi
         $this->http()->delete($this->path($workspace, $repository, $id) . "/comments/$commentId")->throw();
     }
 
-    /**
-     * Resolve a comment thread, or reopen it. Only top-level comments can be resolved.
-     */
     public function resolveComment(string $workspace, string $repository, int $id, int $commentId, bool $resolve = true): void
     {
         $url = $this->path($workspace, $repository, $id) . "/comments/$commentId/resolve";

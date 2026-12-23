@@ -2,6 +2,8 @@
 
 namespace App\Mcp\Tools;
 
+use App\Auth\Permission;
+use App\Mcp\Tools\Concerns\RequiresPermission;
 use App\Mcp\ReviewContext;
 use App\Models\DraftComment;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -20,10 +22,18 @@ use Laravel\Mcp\Server\Tool;
     TEXT)]
 class AddReviewComment extends Tool
 {
+    use RequiresPermission;
+
+    protected string $permission = Permission::COMMENTS_DRAFT;
+
     protected string $name = 'add_review_comment';
 
     public function handle(Request $request): Response
     {
+        if ($denied = $this->denied($request)) {
+            return $denied;
+        }
+
         $data = $request->validate(PullRequestArguments::rules() + [
             'content' => ['required', 'string', 'max:32000'],
             ...self::authorRules(),

@@ -2,6 +2,8 @@
 
 namespace App\Mcp\Tools;
 
+use App\Auth\Permission;
+use App\Mcp\Tools\Concerns\RequiresPermission;
 use App\Mcp\ReviewContext;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -20,10 +22,18 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
     TEXT)]
 class ReviewTicket extends TicketTool
 {
+    use RequiresPermission;
+
+    protected string $permission = Permission::TICKETS_REVIEW;
+
     protected string $name = 'review_ticket';
 
     public function handle(Request $request): Response|ResponseFactory
     {
+        if ($denied = $this->denied($request)) {
+            return $denied;
+        }
+
         $request->validate(self::ticketRules());
         $key = $this->issueKey($request);
         if ($key instanceof Response) {
@@ -41,7 +51,6 @@ class ReviewTicket extends TicketTool
         ]));
     }
 
-    /** How to review: the steps the agent follows after this answer. */
     public static function procedure(): string
     {
         return <<<'TEXT'

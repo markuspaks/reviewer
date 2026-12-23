@@ -2,6 +2,8 @@
 
 namespace App\Mcp\Tools;
 
+use App\Auth\Permission;
+use App\Mcp\Tools\Concerns\RequiresPermission;
 use App\Mcp\ReviewContext;
 use App\Services\BitbucketUserApi;
 use App\Support\Diff;
@@ -23,6 +25,10 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
     TEXT)]
 class GetPullRequestDiff extends Tool
 {
+    use RequiresPermission;
+
+    protected string $permission = Permission::PULL_REQUESTS_VIEW;
+
     protected string $name = 'get_pull_request_diff';
 
     /** Longest diff returned, in characters. */
@@ -30,6 +36,10 @@ class GetPullRequestDiff extends Tool
 
     public function handle(Request $request): Response
     {
+        if ($denied = $this->denied($request)) {
+            return $denied;
+        }
+
         $data = $request->validate(PullRequestArguments::rules() + [
             'paths' => ['nullable', 'array', 'max:200'],
             'paths.*' => ['string', 'max:1000'],
@@ -74,9 +84,6 @@ class GetPullRequestDiff extends Tool
         return Response::text("$list\n\n## Diff\n\n```diff\n" . rtrim($diff) . "\n```$note");
     }
 
-    /**
-     * Only the file sections (diff --git ...) for the given paths, old or new.
-     */
     protected function onlyPaths(string $diff, array $paths): string
     {
         $sections = preg_split('/^(?=diff --git )/m', $diff, -1, PREG_SPLIT_NO_EMPTY);

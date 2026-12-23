@@ -8,6 +8,9 @@
 
     @include('configuration.mcp')
 
+    @can(\App\Auth\Permission::CONFIGURATION_VIEW)
+    <section class="box" id="settings">
+    <h2 class="subtitle is-5">Settings</h2>
     <form action="{{ url('configuration') }}" method="post">
         @csrf
         @method('PUT')
@@ -17,12 +20,12 @@
             <div class="control">
                 <label class="radio">
                     <input type="radio" name="assignee_source" value="{{ \App\Models\PullRequest::ASSIGNEE_SOURCE_JIRA }}"
-                           @checked($assigneeSource === \App\Models\PullRequest::ASSIGNEE_SOURCE_JIRA)>
+                           @checked($assigneeSource === \App\Models\PullRequest::ASSIGNEE_SOURCE_JIRA) @cannot(\App\Auth\Permission::CONFIGURATION_UPDATE) disabled @endcannot>
                     Jira
                 </label>
                 <label class="radio">
                     <input type="radio" name="assignee_source" value="{{ \App\Models\PullRequest::ASSIGNEE_SOURCE_BITBUCKET }}"
-                           @checked($assigneeSource === \App\Models\PullRequest::ASSIGNEE_SOURCE_BITBUCKET)>
+                           @checked($assigneeSource === \App\Models\PullRequest::ASSIGNEE_SOURCE_BITBUCKET) @cannot(\App\Auth\Permission::CONFIGURATION_UPDATE) disabled @endcannot>
                     Bitbucket
                 </label>
             </div>
@@ -54,38 +57,90 @@
                     <div class="field-body">
                         <input class="input is-small" type="url" id="jira-site-{{ $workspace }}" name="jira_sites[{{ $workspace }}]"
                                value="{{ old("jira_sites.$workspace", $jiraSites[$workspace] ?? '') }}"
-                               placeholder="{{ $jiraDefaultUrl }}">
+                               placeholder="{{ $jiraDefaultUrl }}" @cannot(\App\Auth\Permission::CONFIGURATION_UPDATE) readonly @endcannot>
                     </div>
                 </div>
                 @error("jira_sites.$workspace") <p class="help is-danger">{{ $message }}</p> @enderror
             @endforeach
         </div>
 
-        <hr>
-
-        <div>
-            @foreach($users as $user)
-                <div class="columns">
-                    <div class="column is-1">
-                        <img class="avatar" src="{{ $user['links']['avatar']['href'] }}"
-                             alt="{{ $user['nickname'] }}"
-                             title="{{ $user['nickname'] }}">
-                    </div>
-                    <div class="column">{{ $user['nickname'] }}</div>
-                    <div class="column">
-                        <input type="hidden" name="users[{{ $user['uuid'] }}][uuid]" value="{{ $user['uuid'] }}">
-                        <input type="hidden" name="users[{{ $user['uuid'] }}][name]" value="{{ $user['nickname'] }}">
-                        <input class="input" type="text" name="users[{{ $user['uuid'] }}][email]" value="{{ $user['email'] }}">
-                    </div>
-                </div>
-            @endforeach
-
-            <div class="columns">
-                <div class="column has-text-right">
-                    <button class="button is-success">Save</button>
-                </div>
+        @can(\App\Auth\Permission::CONFIGURATION_UPDATE)
+            <div class="has-text-right">
+                <button class="button is-success">Save</button>
             </div>
+        @endcan
+    </form>
+    </section>
+    @endcan
+
+    @can(\App\Auth\Permission::USERS_MANAGE)
+    <section class="box" id="users">
+    <h2 class="subtitle is-5">Logins and roles</h2>
+    <p class="help">
+        A member with an email can log in (set their password with <code>php artisan reviewer:user</code>). Their roles
+        say what they may do; a member can have several. The last configuration manager can't lose that role.
+    </p>
+    <details class="role-descriptions">
+        <summary>What each role allows</summary>
+        <ul>
+            @foreach($roles as $role => $label)
+                <li><strong>{{ $label }}</strong>: {{ $roleDescriptions[$role] }}</li>
+            @endforeach
+        </ul>
+    </details>
+    @error('users') <p class="help is-danger">{{ $message }}</p> @enderror
+    @error('users.*.email') <p class="help is-danger">{{ $message }}</p> @enderror
+    @error('users.*.roles.*') <p class="help is-danger">{{ $message }}</p> @enderror
+
+    <form action="{{ url('configuration/users') }}" method="post">
+        @csrf
+        @method('PUT')
+
+        <table class="table is-fullwidth is-narrow user-roles">
+            <thead>
+                <tr>
+                    <th></th>
+                    <th>Member</th>
+                    <th>Login email</th>
+                    @foreach($roles as $role => $label)
+                        <th class="has-text-centered"><abbr title="{{ $roleDescriptions[$role] }}">{{ $label }}</abbr></th>
+                    @endforeach
+                </tr>
+            </thead>
+            <tbody>
+            @foreach($users as $user)
+                @php
+                    $uuid = trim($user['uuid'], '{}');
+                    $login = $logins[$uuid] ?? null;
+                    $userRoles = old("users.$uuid.roles", $login?->roleNames() ?? []);
+                @endphp
+                <tr>
+                    <td>
+                        <img class="avatar" src="{{ $user['links']['avatar']['href'] }}" alt="{{ $user['nickname'] }}" title="{{ $user['nickname'] }}">
+                    </td>
+                    <td>{{ $user['nickname'] }}</td>
+                    <td>
+                        <input type="hidden" name="users[{{ $uuid }}][uuid]" value="{{ $uuid }}">
+                        <input type="hidden" name="users[{{ $uuid }}][name]" value="{{ $user['nickname'] }}">
+                        <input class="input is-small" type="email" name="users[{{ $uuid }}][email]" value="{{ old("users.$uuid.email", $user['email']) }}"
+                               aria-label="Login email of {{ $user['nickname'] }}">
+                    </td>
+                    @foreach($roles as $role => $label)
+                        <td class="has-text-centered">
+                            <input type="checkbox" name="users[{{ $uuid }}][roles][]" value="{{ $role }}" @checked(in_array($role, $userRoles, true))
+                                   aria-label="{{ $label }}: {{ $user['nickname'] }}" @cannot(\App\Auth\Permission::ROLES_ASSIGN) disabled @endcannot>
+                        </td>
+                    @endforeach
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+
+        <div class="has-text-right">
+            <button class="button is-success">Save logins and roles</button>
         </div>
     </form>
+    </section>
+    @endcan
 
 @endsection

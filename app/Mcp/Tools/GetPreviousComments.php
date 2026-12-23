@@ -2,6 +2,8 @@
 
 namespace App\Mcp\Tools;
 
+use App\Auth\Permission;
+use App\Mcp\Tools\Concerns\RequiresPermission;
 use App\Services\PreviousComments;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Http\Client\ConnectionException;
@@ -22,6 +24,10 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
     TEXT)]
 class GetPreviousComments extends Tool
 {
+    use RequiresPermission;
+
+    protected string $permission = Permission::PULL_REQUESTS_HISTORY;
+
     protected string $name = 'get_previous_comments';
 
     /** Most pull requests in one page. */
@@ -36,6 +42,10 @@ class GetPreviousComments extends Tool
 
     public function handle(Request $request): Response
     {
+        if ($denied = $this->denied($request)) {
+            return $denied;
+        }
+
         $data = $request->validate([
             'repository' => PullRequestArguments::rules()['repository'],
             'page' => ['nullable', 'integer', 'min:1'],

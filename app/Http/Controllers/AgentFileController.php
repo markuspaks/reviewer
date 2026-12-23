@@ -2,27 +2,27 @@
 
 namespace App\Http\Controllers;
 
+use App\Auth\Permission;
 use App\Models\AgentFile;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
-/**
- * Files for AI agents: global ones and ones per repository. Agents read them through the MCP server.
- */
 class AgentFileController extends Controller
 {
-    /** The kinds as the Files page names them. */
     public const KIND_LABELS = [
         AgentFile::KIND_CODE => 'Code: everyone',
         AgentFile::KIND_REVIEW => 'Review: reviewers only',
     ];
 
-    public function index(): View
+    public function index(Request $request): View
     {
         $files = AgentFile::orderBy('name')->get();
+        $manageable = array_values(array_filter(AgentFile::KINDS, fn(string $kind) => $request->user()->can(Permission::manageRules($kind))));
 
         return view('files.index', [
+            'manageableKinds' => array_intersect_key(self::KIND_LABELS, array_flip($manageable)),
             'globalFiles' => $files->whereNull('repository')->values(),
             'repositoryFiles' => $files->whereNotNull('repository')->sortBy('repository', SORT_NATURAL | SORT_FLAG_CASE)->groupBy('repository'),
             'repositories' => AgentFile::knownRepositories(),
@@ -34,6 +34,7 @@ class AgentFileController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+        Gate::authorize(Permission::manageRules($data['kind']));
         $file = AgentFile::create($data);
 
         return redirect()->to(url('files') . "#file-{$file->id}")->with('status', "Added {$file->name}.");
@@ -41,13 +42,17 @@ class AgentFileController extends Controller
 
     public function update(Request $request, AgentFile $file): RedirectResponse
     {
-        $file->update($this->validated($request, $file));
+        $data = $this->validated($request, $file);
+        Gate::authorize(Permission::manageRules($file->kind));
+        Gate::authorize(Permission::manageRules($data['kind']));
+        $file->update($data);
 
         return redirect()->to(url('files') . "#file-{$file->id}")->with('status', "Saved {$file->name}.");
     }
 
     public function destroy(AgentFile $file): RedirectResponse
     {
+        Gate::authorize(Permission::manageRules($file->kind));
         $file->delete();
 
         return redirect()->to(url('files'))->with('status', "Deleted {$file->name}.");

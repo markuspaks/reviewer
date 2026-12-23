@@ -1,15 +1,16 @@
-{{-- Connecting AI agents to the MCP server with a personal token. --}}
 @php
     $mcpUrl = url('mcp');
     $token = session('mcp_token');
     $shownToken = $token ?? '<your token>';
 @endphp
+@can(\App\Auth\Permission::MCP_CONNECT)
 <section class="box mcp-setup" id="mcp">
     <h2 class="subtitle is-5">MCP for agents</h2>
     <p>
         Connect an AI agent to <code>{{ $mcpUrl }}</code>. Given a ticket number, it gets the Jira ticket, the ticket's
-        open pull requests with their diffs and comments, and the <a href="{{ url('files') }}">files</a> for those repositories.
+        open pull requests with their diffs and comments, and the files for those repositories.
         Comments it adds are saved as your unsent comments, under the agent's model name, for you to check and send.
+        The agent gets the tools your roles allow ({{ implode(', ', array_map(fn($role) => \App\Auth\Role::LABELS[$role], auth()->user()->roleNames())) }}).
     </p>
 
     @if($token)
@@ -56,3 +57,4 @@ bearer_token_env_var = "REVIEWER_MCP_TOKEN"</pre>
             <em>Develop ticket ABC-123 with the reviewer MCP</em>: the agent implements it, reviews and fixes its own changes against the team's rules, then opens the pull request.</p>
     </details>
 </section>
+@endcan

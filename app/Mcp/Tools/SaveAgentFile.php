@@ -2,8 +2,11 @@
 
 namespace App\Mcp\Tools;
 
+use App\Auth\Permission;
+use App\Mcp\Tools\Concerns\RequiresPermission;
 use App\Models\AgentFile;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -22,7 +25,17 @@ use Laravel\Mcp\Server\Tool;
     TEXT)]
 class SaveAgentFile extends Tool
 {
+    use RequiresPermission;
+
     protected string $name = 'save_agent_file';
+
+    /** Listed for users who may manage either kind; the file's kind decides in handle(). */
+    protected string $permission = Permission::CODE_RULES_MANAGE;
+
+    public function shouldRegister(): bool
+    {
+        return Gate::allows(Permission::CODE_RULES_MANAGE) || Gate::allows(Permission::REVIEW_RULES_MANAGE);
+    }
 
     public function handle(Request $request): Response
     {
@@ -59,6 +72,11 @@ class SaveAgentFile extends Tool
 
         $content = $mode === 'append' ? rtrim($file->content) . "\n\n" . ltrim($data['content']) : $data['content'];
         $kind = $data['kind'] ?? $file?->kind ?? AgentFile::kindFromName($name);
+        foreach (array_unique(array_filter([$kind, $file?->kind])) as $checkedKind) {
+            if ($denied = $this->denied($request, Permission::manageRules($checkedKind))) {
+                return $denied;
+            }
+        }
         $validator = Validator::make(compact('repository', 'name', 'kind', 'content'), AgentFile::rules($repository, $file));
         if ($validator->fails()) {
             return Response::error(implode(' ', $validator->errors()->all()));

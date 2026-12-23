@@ -44,9 +44,6 @@ class Setting extends Model
         static::$loaded[$key] = $value;
     }
 
-    /**
-     * Where pull request assignees come from: PullRequest::ASSIGNEE_SOURCE_JIRA or ..._BITBUCKET.
-     */
     public static function assigneeSource(): string
     {
         $source = static::getValue(self::ASSIGNEE_SOURCE);

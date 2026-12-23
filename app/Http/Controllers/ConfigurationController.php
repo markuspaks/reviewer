@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Auth\Permission;
+use App\Auth\Role;
 use App\Models\AgentFile;
 use App\Models\PullRequest;
 use App\Models\Setting;
-use App\Services\Bitbucket;
 use App\Models\User;
+use App\Services\Bitbucket;
 use App\Services\Jira;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -15,10 +17,16 @@ use Illuminate\Validation\Rule;
 
 class ConfigurationController extends Controller
 {
-    public function index(Bitbucket $bitbucket, Jira $jira): View
+    public function index(Request $request, Bitbucket $bitbucket, Jira $jira): View
     {
+        $manageUsers = $request->user()->can(Permission::USERS_MANAGE);
+        $logins = $manageUsers ? User::with('roles')->get()->keyBy(fn(User $user) => trim($user->uuid, '{}')) : collect();
+
         return view('configuration.index', [
-            'users' => $bitbucket->getAllUsers(),
+            'users' => $manageUsers ? $bitbucket->getAllUsers() : [],
+            'logins' => $logins,
+            'roles' => Role::LABELS,
+            'roleDescriptions' => Role::DESCRIPTIONS,
             'assigneeSource' => Setting::assigneeSource(),
             'jiraConfigured' => $jira->isConfigured(),
             'jiraDefaultUrl' => config('services.jira.url'),
@@ -49,24 +57,7 @@ class ConfigurationController extends Controller
         $sitesChanged = $sites !== app(Jira::class)->workspaceSites();
         Setting::setValue(Jira::SITES, json_encode($sites, JSON_UNESCAPED_SLASHES));
 
-        $users = $request->input('users', []);
-        foreach ($users as $userData) {
-            if (!$userData['email']) {
-                continue;
-            }
-
-            $uuid = str_replace(['{', '}'], '', $userData['uuid']);
-            $user = User::find($uuid);
-            if ($user === null) {
-                $user = new User();
-                $user->uuid = $uuid;
-                $user->name = $userData['name'];
-            }
-            $user->email = $userData['email'];
-            $user->save();
-        }
-
-        return redirect()->back()->with('status', $sitesChanged
+        return redirect()->to(url('configuration') . '#settings')->with('status', $sitesChanged
             ? 'Saved. Tickets from the changed Jira sites are read on the next full sync, within '
                 . config('reviewer.full_sync_minutes') . ' minutes.'
             : 'Saved.');

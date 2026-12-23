@@ -16,7 +16,6 @@ use Illuminate\Validation\ValidationException;
  */
 class AccountController extends Controller
 {
-    /** Scopes the review page needs, with what each is for: for the help text and error messages. */
     public const TOKEN_SCOPES = [
         'read:user:bitbucket' => 'checks the token is yours',
         'read:repository:bitbucket' => 'reads the changed files',
@@ -24,9 +23,6 @@ class AccountController extends Controller
         'write:pullrequest:bitbucket' => 'sends your comments and approvals',
     ];
 
-    /**
-     * Save the token after checking with Bitbucket that it works and belongs to this user.
-     */
     public function storeBitbucketToken(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -63,7 +59,6 @@ class AccountController extends Controller
             'bitbucket_api_token' => $token,
         ])->save();
 
-        // Back to the pull request that asked for the token, if any.
         return redirect()->intended(url('configuration') . '#bitbucket')->with('status', 'Bitbucket API token saved. The review page now uses it.');
     }
 

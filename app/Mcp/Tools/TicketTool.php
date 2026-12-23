@@ -20,10 +20,6 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tool;
 
-/**
- * Shared by the tools that start a workflow from a Jira ticket: the ticket itself, its open pull requests and
- * the repositories argument.
- */
 abstract class TicketTool extends Tool
 {
     /** Most repositories in one call. */
@@ -72,7 +68,6 @@ abstract class TicketTool extends Tool
         return ['repositories' => $required ? $type->required() : $type];
     }
 
-    /** The Jira key in the ticket argument, or an error response. */
     protected function issueKey(Request $request): string|Response
     {
         $key = Jira::findIssueKey(strtoupper(trim((string) $request->get('ticket'))));

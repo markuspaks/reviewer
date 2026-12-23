@@ -63,7 +63,7 @@ Users are linked to Bitbucket workspace members, so sync before creating any:
 php artisan reviewer:sync --full
 ```
 
-## Users
+## Users and roles
 
 There's no sign-up page; create logins on the command line. The email is what they log in with; `--member` is their
 Bitbucket nickname or display name (as synced).
@@ -74,17 +74,30 @@ php artisan reviewer:user jane@example.com --member=jane
 
 # Generate a password and print it
 php artisan reviewer:user jane@example.com --member=jane --generate
+
+# Choose the roles (replacing the current ones); --keep-password changes only the roles
+php artisan reviewer:user jane@example.com --member=jane --role=reviewer --role=code-rules-manager
+php artisan reviewer:user jane@example.com --keep-password --role=developer
 ```
 
 Running it again for an existing email sets a new password.
 
-After logging in, each user adds **their own** Bitbucket API token on the Configuration page, so comments and approvals
-appear under their name. They create it the same way as above (**Create API token with scopes**, app **Bitbucket**)
-with the scopes `read:user:bitbucket`, `read:repository:bitbucket`, `read:pullrequest:bitbucket` and
-`write:pullrequest:bitbucket`. The token is checked against Bitbucket and stored encrypted with `APP_KEY`.
+What a user may do comes from their roles; a user can have several. The first login of an installation gets every role,
+later new logins are reviewers unless `--role` says otherwise. A configuration manager changes logins and roles on the
+Configuration page (there is always at least one configuration manager).
 
-For AI agents, each user creates a personal MCP token on the Configuration page, which also shows the commands to
-connect Claude Code, Codex and others.
+| Role | May | In the UI | Through MCP |
+|---|---|---|---|
+| `developer` | Develop tickets and self-review the changes; read open pull requests, diffs and comments | Own account; review pages read-only (with a Bitbucket token) | `develop_ticket`, `self_review`, `get_pull_request*` |
+| `reviewer` | Review tickets: the list, open pull requests, earlier review comments, unsent comments, sending them, approving, editing pending comments, resolving threads; read the files for agents | Pull request list, review pages, Files page read-only | `review_ticket`, `get_pull_request*`, `get_previous_comments`, `*_review_comment`, `resolve_comment_thread`, `list_agent_files` |
+| `code-rules-manager` | Read the files for agents and earlier review comments; add, change and delete *code* files | Files page | `list_agent_files`, `get_previous_comments`, `save_agent_file` for *code* files |
+| `review-rules-manager` | Read the files for agents and earlier review comments; add, change and delete *review* files | Files page | `list_agent_files`, `get_previous_comments`, `save_agent_file` for *review* files |
+| `configuration-manager` | Change the configuration (assignee source, Jira sites), member logins and their roles; send notification emails | Configuration page | nothing |
+
+Each action has one permission (`app/Auth/Permission.php`), the same in the UI and through MCP: reading a diff on the
+review page and with `get_pull_request_diff` is one action. Which role holds which is in `config/permissions.php`.
+An MCP token acts as its user: the agent is given only the tools whose permission the user has, and the tools refuse a
+call without it.
 
 ## Scheduler
 

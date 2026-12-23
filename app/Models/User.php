@@ -2,15 +2,18 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Auth\Permission;
+use App\Auth\Role;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 /**
  * A Reviewer user. uuid is their Bitbucket account uuid (without braces): their unsent comments, viewed files and
- * Bitbucket participation are keyed by it. Created with `php artisan reviewer:user`.
+ * Bitbucket participation are keyed by it. Created with `php artisan reviewer:user`. What they may do comes from
+ * their roles (App\Auth\Role): the union of the roles' permissions (App\Auth\Permission), each a gate.
  *
  * @property string $uuid
  * @property string $name
@@ -26,22 +29,12 @@ class User extends Authenticatable
 
     public $primaryKey = 'uuid';
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
     protected $fillable = [
         'name',
         'email',
         'password',
     ];
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var list<string>
-     */
     protected $hidden = [
         'password',
         'remember_token',
@@ -49,11 +42,6 @@ class User extends Authenticatable
         'mcp_token',
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
@@ -68,11 +56,66 @@ class User extends Authenticatable
         return $this->bitbucket_api_token !== null && $this->bitbucket_api_token !== '';
     }
 
-    /**
-     * The email the API token is used with (Atlassian account email).
-     */
     public function bitbucketEmail(): ?string
     {
         return $this->bitbucket_email ?: $this->email;
+    }
+
+    public function roles(): HasMany
+    {
+        return $this->hasMany(UserRole::class, 'user_uuid', 'uuid');
+    }
+
+    /**
+     * @return string[] the user's roles (Role constants), sorted as Role::ALL
+     */
+    public function roleNames(): array
+    {
+        $roles = $this->roles->pluck('role')->all();
+
+        return array_values(array_filter(Role::ALL, fn(string $role) => in_array($role, $roles, true)));
+    }
+
+    public function hasRole(string $role): bool
+    {
+        return in_array($role, $this->roleNames(), true);
+    }
+
+    /**
+     * @return string[] every permission of the user's roles
+     */
+    public function permissions(): array
+    {
+        $permissions = [];
+        foreach ($this->roleNames() as $role) {
+            $permissions = [...$permissions, ...Role::permissions($role)];
+        }
+
+        return array_values(array_unique($permissions));
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        return in_array($permission, $this->permissions(), true);
+    }
+
+    public function hasMcpPermission(): bool
+    {
+        return array_any($this->permissions(), fn(string $permission) => in_array($permission, Permission::MCP_TOOLS, true));
+    }
+
+    /**
+     * Replace the user's roles. Use Roles::assign() to keep a configuration manager around.
+     *
+     * @param string[] $roles
+     */
+    public function syncRoles(array $roles): void
+    {
+        $roles = array_values(array_filter(Role::ALL, fn(string $role) => in_array($role, $roles, true)));
+        $this->roles()->whereNotIn('role', $roles)->delete();
+        foreach (array_diff($roles, $this->roles()->pluck('role')->all()) as $role) {
+            $this->roles()->create(['role' => $role]);
+        }
+        $this->unsetRelation('roles');
     }
 }

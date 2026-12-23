@@ -69,9 +69,6 @@ class PullRequest
         return $this->data;
     }
 
-    /**
-     * The repository the pull request merges into, as workspace/repository.
-     */
     public function getRepository(): string
     {
         return $this->data['destination']['repository']['full_name'] ?? $this->data['source']['repository']['full_name'];
@@ -150,9 +147,6 @@ class PullRequest
         return $this->assignees = $this->getBitbucketAssignees();
     }
 
-    /**
-     * Jira issue key from the pull request title, or else from its source branch.
-     */
     public function getJiraIssueKey(): ?string
     {
         return Jira::findIssueKey(
@@ -161,9 +155,6 @@ class PullRequest
         );
     }
 
-    /**
-     * The assignee of the linked Jira issue, or null when there is none to use.
-     */
     public function getJiraAssignees(): ?array
     {
         $issueKey = $this->getJiraIssueKey();

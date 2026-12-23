@@ -36,9 +36,6 @@ class DraftComment extends Model
             ->where('pull_request_id', $pullRequestId);
     }
 
-    /**
-     * Bitbucket's "inline" object for this comment, or null for a comment on the pull request.
-     */
     public function inline(): ?array
     {
         if ($this->path === null) {

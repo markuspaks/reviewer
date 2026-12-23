@@ -2,6 +2,8 @@
 
 namespace App\Mcp\Tools;
 
+use App\Auth\Permission;
+use App\Mcp\Tools\Concerns\RequiresPermission;
 use App\Mcp\ReviewContext;
 use App\Models\AgentFile;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -22,10 +24,18 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
     TEXT)]
 class DevelopTicket extends TicketTool
 {
+    use RequiresPermission;
+
+    protected string $permission = Permission::TICKETS_DEVELOP;
+
     protected string $name = 'develop_ticket';
 
     public function handle(Request $request): Response|ResponseFactory
     {
+        if ($denied = $this->denied($request)) {
+            return $denied;
+        }
+
         $data = $request->validate(self::ticketRules() + self::repositoriesRules(false), self::repositoriesMessages());
         $key = $this->issueKey($request);
         if ($key instanceof Response) {
@@ -62,8 +72,6 @@ class DevelopTicket extends TicketTool
     }
 
     /**
-     * How to develop: the steps the agent follows after this answer.
-     *
      * @param string[] $repositories
      */
     public static function procedure(string $key, array $repositories): string

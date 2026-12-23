@@ -35,6 +35,8 @@ use Laravel\Mcp\Server\Attributes\Version;
     When asked, turn recurring feedback into rules with save_agent_file (global, or for one repository), with a kind: "code"
     says what correct code looks like (developers follow it, reviewers check against it), "review" says how to review.
     Read the existing files with list_agent_files first and don't duplicate them.
+    The tools you see are those the token's owner may use (their roles in Reviewer); a missing tool means they lack the
+    permission, so don't look for it elsewhere: tell them, and a configuration manager can change their roles.
     TEXT)]
 class ReviewerServer extends Server
 {

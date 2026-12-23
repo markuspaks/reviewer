@@ -2,6 +2,8 @@
 
 namespace App\Mcp\Tools;
 
+use App\Auth\Permission;
+use App\Mcp\Tools\Concerns\RequiresPermission;
 use App\Models\AgentFile;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Number;
@@ -19,10 +21,18 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
     TEXT)]
 class ListAgentFiles extends Tool
 {
+    use RequiresPermission;
+
+    protected string $permission = Permission::AGENT_FILES_VIEW;
+
     protected string $name = 'list_agent_files';
 
     public function handle(Request $request): Response
     {
+        if ($denied = $this->denied($request)) {
+            return $denied;
+        }
+
         $data = $request->validate(['repository' => AgentFile::rules(null)['repository']], [
             'repository.regex' => 'Use workspace/repository, e.g. "acme/api", or omit it to list all files.',
         ]);

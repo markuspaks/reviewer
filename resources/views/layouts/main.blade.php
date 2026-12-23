@@ -11,7 +11,7 @@
     <div class="container @hasSection('fluid') is-fluid @endif">
         <nav class="navbar" role="navigation" aria-label="main navigation">
             <div class="navbar-brand">
-                <a class="navbar-item" href="{{ url('') }}">
+                <a class="navbar-item" href="{{ auth()->user() ? \App\Auth\Home::url(auth()->user()) : url('') }}">
                     Reviewer
                 </a>
 
@@ -24,21 +24,19 @@
 
             <div id="navbar" class="navbar-menu">
                 <div class="navbar-start">
-                    <a class="navbar-item" href="{{ url('') }}">
-                        Reviews
-                    </a>
+                    @can(\App\Auth\Permission::PULL_REQUESTS_LIST)
+                        <a class="navbar-item" href="{{ url('') }}">Reviews</a>
+                    @endcan
 
-                    <a class="navbar-item" href="{{ url('notifications') }}">
-                        Send Emails
-                    </a>
+                    @can(\App\Auth\Permission::NOTIFICATIONS_VIEW)
+                        <a class="navbar-item" href="{{ url('notifications') }}">Send Emails</a>
+                    @endcan
 
-                    <a class="navbar-item" href="{{ url('files') }}">
-                        Files
-                    </a>
+                    @can(\App\Auth\Permission::AGENT_FILES_VIEW)
+                        <a class="navbar-item" href="{{ url('files') }}">Files</a>
+                    @endcan
 
-                    <a class="navbar-item" href="{{ url('configuration') }}">
-                        Configuration
-                    </a>
+                    <a class="navbar-item" href="{{ url('configuration') }}">{{ auth()->user()?->can(\App\Auth\Permission::CONFIGURATION_VIEW) ? 'Configuration' : 'Account' }}</a>
                 </div>
 
                 <div class="navbar-end">

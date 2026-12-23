@@ -2,6 +2,8 @@
 
 namespace App\Mcp\Tools;
 
+use App\Auth\Permission;
+use App\Mcp\Tools\Concerns\RequiresPermission;
 use App\Mcp\ReviewContext;
 use App\Services\BitbucketUserApi;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -22,10 +24,18 @@ use Laravel\Mcp\Server\Tool;
     TEXT)]
 class ResolveCommentThread extends Tool
 {
+    use RequiresPermission;
+
+    protected string $permission = Permission::COMMENTS_RESOLVE;
+
     protected string $name = 'resolve_comment_thread';
 
     public function handle(Request $request): Response
     {
+        if ($denied = $this->denied($request)) {
+            return $denied;
+        }
+
         $data = $request->validate(PullRequestArguments::rules() + [
             'comment_id' => ['required', 'integer', 'min:1'],
             'resolved' => ['nullable', 'boolean'],

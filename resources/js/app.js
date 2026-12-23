@@ -29,7 +29,6 @@ document.addEventListener('keydown', (event) => {
 
 import './review';
 
-// Copy buttons (e.g. the AI review prompt next to a ticket on the Reviews page).
 const copyText = async (text) => {
     try {
         await navigator.clipboard.writeText(text);
@@ -77,7 +76,6 @@ document.querySelectorAll('.js-load-file').forEach((input) => {
     });
 });
 
-// Open the file named in the address (#file-12) after saving it.
 if (location.hash.startsWith('#file-')) {
     const file = document.querySelector(location.hash);
     if (file instanceof HTMLDetailsElement) {

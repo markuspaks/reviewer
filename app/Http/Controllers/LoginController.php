@@ -2,15 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Auth\Home;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
-/**
- * Email and password login. Users and passwords are set with `php artisan reviewer:user`.
- */
 class LoginController extends Controller
 {
     public function show(): View
@@ -30,7 +28,7 @@ class LoginController extends Controller
         }
         $request->session()->regenerate();
 
-        return redirect()->intended('/');
+        return redirect()->intended(Home::url(Auth::user()));
     }
 
     public function destroy(Request $request): RedirectResponse

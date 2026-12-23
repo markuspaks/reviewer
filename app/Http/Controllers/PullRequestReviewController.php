@@ -39,9 +39,6 @@ class PullRequestReviewController extends Controller
     {
     }
 
-    /**
-     * With ?ignore_whitespace=1, changes in whitespace only are shown as unchanged.
-     */
     public function show(Request $request, string $workspace, string $repository, int $id, Jira $jira): View|RedirectResponse
     {
         $ignoreWhitespace = $request->boolean('ignore_whitespace');
@@ -59,13 +56,11 @@ class PullRequestReviewController extends Controller
             ], $files);
         } catch (RequestException $e) {
             if ($e->response->status() === 401) {
-                // Revoked or expired API token.
                 return redirect()->to(url('configuration') . '#bitbucket')->with('warning', self::TOKEN_REJECTED);
             }
             abort($e->response->status() === 404 ? 404 : 502, 'Bitbucket: ' . ($e->response->json('error.message') ?? $e->getMessage()));
         }
 
-        // Files the user marked as viewed: still viewed if unchanged since, otherwise flagged as changed.
         $seenVersions = ViewedFile::versions($this->currentUserUuid(), $workspace, $repository, $id);
         foreach ($files as &$file) {
             $seen = $seenVersions[$file['path']] ?? null;
@@ -133,9 +128,6 @@ class PullRequestReviewController extends Controller
         return response()->json(['lines' => $lines], 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
-    /**
-     * Save an unsent comment: on the pull request, on a file, on a diff line, or as a reply to a Bitbucket comment.
-     */
     public function storeDraft(Request $request, string $workspace, string $repository, int $id): JsonResponse
     {
         $data = $request->validate([
@@ -230,9 +222,6 @@ class PullRequestReviewController extends Controller
         return response()->json(['sent' => $sent]);
     }
 
-    /**
-     * Mark a file as viewed (at the version of its diff the user saw) or not viewed.
-     */
     public function markViewed(Request $request, string $workspace, string $repository, int $id): JsonResponse
     {
         $data = $request->validate([
@@ -299,9 +288,6 @@ class PullRequestReviewController extends Controller
         ]);
     }
 
-    /**
-     * The user's approved / changes_requested state on the pull request, or null.
-     */
     protected function ownParticipantState(array $pullRequest): ?string
     {
         foreach ($pullRequest['participants'] ?? [] as $participant) {
@@ -353,9 +339,6 @@ class PullRequestReviewController extends Controller
         ]);
     }
 
-    /**
-     * Edit a pending comment in the user's draft review in Bitbucket.
-     */
     public function update(Request $request, string $workspace, string $repository, int $id, int $comment): JsonResponse
     {
         $data = $request->validate(['content' => ['required', 'string', 'max:32000']]);
@@ -403,9 +386,6 @@ class PullRequestReviewController extends Controller
         return DraftComment::for($this->currentUserUuid(), $workspace, $repository, $id)->findOrFail($draft);
     }
 
-    /**
-     * The user's unsent comments, shaped like Bitbucket comments.
-     */
     protected function unsentComments(string $workspace, string $repository, int $id): array
     {
         $user = $this->currentBitbucketUser();
@@ -417,9 +397,6 @@ class PullRequestReviewController extends Controller
             ->all();
     }
 
-    /**
-     * The logged-in user as a Bitbucket user (name and avatar), for showing their unsent comments.
-     */
     protected function currentBitbucketUser(): array
     {
         $data = BitbucketUser::find($this->currentUserUuid())?->data ?? [];

@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Auth\Home;
+use App\Auth\Permission;
 use App\Models\PullRequest;
 use App\Models\PullRequestGroup;
 use App\Services\Bitbucket;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class ReviewController extends Controller
@@ -19,8 +22,12 @@ class ReviewController extends Controller
         'lines-desc' => 'Most lines',
     ];
 
-    public function index(Request $request, Bitbucket $bitbucket): View
+    public function index(Request $request, Bitbucket $bitbucket): View|RedirectResponse
     {
+        if (!$request->user()->can(Permission::PULL_REQUESTS_LIST)) {
+            return redirect()->to(Home::url($request->user()));
+        }
+
         $allPullRequests = $bitbucket->getAllPullRequests();
 
         // The reviewer counters come first and count all open pull requests: the filters below count within the
@@ -31,7 +38,6 @@ class ReviewController extends Controller
             $users[$key]['work_items'] = count(PullRequestGroup::fromPullRequests($user['pull_requests']));
         }
 
-        // Several reviewers, comma-separated; a pull request matches when any of them is assigned. Unknown ones are ignored.
         $reviewers = array_values(array_filter(
             explode(',', (string) $request->query('reviewer')),
             fn($uuid) => array_key_exists($uuid, $users),
@@ -41,7 +47,6 @@ class ReviewController extends Controller
             fn(PullRequest $pullRequest) => self::hasAssignee($pullRequest, $reviewers),
         ));
 
-        // Workspaces and repositories with open pull requests, with how many within the selected reviewers, for the filters.
         $workspaces = self::countBy(
             array_map(fn(PullRequest $pullRequest) => $pullRequest->getWorkspace(), $allPullRequests),
             $pullRequests,
@@ -55,7 +60,6 @@ class ReviewController extends Controller
         ksort($workspaces, SORT_NATURAL | SORT_FLAG_CASE);
         ksort($repositories, SORT_NATURAL | SORT_FLAG_CASE);
 
-        // Unknown values (a repository whose pull requests are all closed now) are ignored.
         $workspace = array_key_exists((string) $request->query('workspace'), $workspaces) ? $request->query('workspace') : null;
         $repository = array_key_exists((string) $request->query('repository'), $repositories) ? $request->query('repository') : null;
         if ($workspace !== null && $repository !== null && !str_starts_with($repository, "$workspace/")) {
@@ -70,7 +74,6 @@ class ReviewController extends Controller
             && ($repository === null || $pullRequest->getRepository() === $repository);
         $pullRequests = array_values(array_filter($pullRequests, $inWorkspaceAndRepository));
 
-        // Authors of the pull requests within the workspace and repository filters, with how many within the selected reviewers.
         $authorUsers = [];
         foreach (array_filter($allPullRequests, $inWorkspaceAndRepository) as $pullRequest) {
             $authorUsers[$pullRequest->getAuthor()['uuid']] = $pullRequest->getAuthor();
@@ -109,8 +112,6 @@ class ReviewController extends Controller
     }
 
     /**
-     * Whether any of the reviewers is assigned to the pull request.
-     *
      * @param string[] $reviewers user UUIDs
      */
     protected static function hasAssignee(PullRequest $pullRequest, array $reviewers): bool

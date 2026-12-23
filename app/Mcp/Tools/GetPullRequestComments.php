@@ -2,6 +2,8 @@
 
 namespace App\Mcp\Tools;
 
+use App\Auth\Permission;
+use App\Mcp\Tools\Concerns\RequiresPermission;
 use App\Mcp\ReviewContext;
 use App\Models\DraftComment;
 use App\Services\BitbucketUserApi;
@@ -24,10 +26,18 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
     TEXT)]
 class GetPullRequestComments extends Tool
 {
+    use RequiresPermission;
+
+    protected string $permission = Permission::PULL_REQUESTS_VIEW;
+
     protected string $name = 'get_pull_request_comments';
 
     public function handle(Request $request): Response
     {
+        if ($denied = $this->denied($request)) {
+            return $denied;
+        }
+
         $data = $request->validate(PullRequestArguments::rules());
         $id = (int) $data['pull_request_id'];
         if (ReviewContext::findPullRequest($data['repository'], $id) === null) {

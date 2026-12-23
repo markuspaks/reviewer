@@ -60,9 +60,6 @@ class PullRequestGroup
         return count($this->pullRequests);
     }
 
-    /**
-     * Jira issue summary, or else the newest pull request's title.
-     */
     public function getTitle(): string
     {
         $summary = $this->issueKey ? app(Jira::class)->getIssueSummary($this->issueKey) : null;
@@ -70,9 +67,6 @@ class PullRequestGroup
         return $summary ?? $this->pullRequests[0]->getData()['title'];
     }
 
-    /**
-     * Jira issue link, or the pull request link when there is no issue.
-     */
     public function getUrl(): ?string
     {
         if ($this->issueKey) {

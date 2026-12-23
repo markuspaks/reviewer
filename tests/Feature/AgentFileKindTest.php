@@ -5,8 +5,8 @@ namespace Tests\Feature;
 use App\Mcp\Servers\ReviewerServer;
 use App\Mcp\Tools\SaveAgentFile;
 use App\Models\AgentFile;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\CreatesUsers;
 use Tests\TestCase;
 
 /**
@@ -14,7 +14,7 @@ use Tests\TestCase;
  */
 class AgentFileKindTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesUsers, RefreshDatabase;
 
     public function test_save_agent_file_stores_the_given_kind(): void
     {
@@ -76,14 +76,5 @@ class AgentFileKindTest extends TestCase
 
         $this->actingAs($user)->from('/files')->post('/files', ['repository' => '', 'name' => 'other.md', 'kind' => 'dev', 'content' => 'RULE'])
             ->assertSessionHasErrors(['kind' => 'Choose a kind from the list.']);
-    }
-
-    protected function user(): User
-    {
-        $user = new User(['name' => 'Jane', 'email' => 'jane@example.com']);
-        $user->uuid = '0b2f1c7e-1111-4222-8333-444455556666';
-        $user->save();
-
-        return $user;
     }
 }

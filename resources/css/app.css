@@ -1072,6 +1072,33 @@ body.is-resizing-review {
     margin: 14px 0 4px;
 }
 
+/* A file the user may read but not change. */
+pre.agent-file-content {
+    white-space: pre-wrap;
+    max-height: 480px;
+    overflow: auto;
+    margin-top: 8px;
+}
+
+/* Logins and roles on the Configuration page. */
+.user-roles td {
+    vertical-align: middle;
+}
+
+.user-roles .avatar {
+    width: 28px;
+    height: 28px;
+}
+
+.role-descriptions {
+    margin-bottom: 12px;
+}
+
+.role-descriptions ul {
+    list-style: disc;
+    margin: 6px 0 0 20px;
+}
+
 .agent-files-repository:first-of-type {
     margin-top: 0;
 }

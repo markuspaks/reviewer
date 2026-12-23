@@ -2,6 +2,8 @@
 
 namespace App\Mcp\Tools;
 
+use App\Auth\Permission;
+use App\Mcp\Tools\Concerns\RequiresPermission;
 use App\Mcp\ReviewContext;
 use App\Models\AgentFile;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -21,6 +23,10 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
     TEXT)]
 class SelfReview extends TicketTool
 {
+    use RequiresPermission;
+
+    protected string $permission = Permission::TICKETS_SELF_REVIEW;
+
     protected string $name = 'self_review';
 
     /** Rounds after which the loop stops even when findings remain. */
@@ -28,6 +34,10 @@ class SelfReview extends TicketTool
 
     public function handle(Request $request): Response
     {
+        if ($denied = $this->denied($request)) {
+            return $denied;
+        }
+
         $data = $request->validate(self::ticketRules() + self::repositoriesRules(true) + [
             'round' => ['nullable', 'integer', 'min:1'],
         ], self::repositoriesMessages());
@@ -66,8 +76,6 @@ class SelfReview extends TicketTool
     }
 
     /**
-     * How to self-review: the checklist for this round.
-     *
      * @param string[] $repositories
      */
     public static function procedure(string $key, array $repositories, int $round): string

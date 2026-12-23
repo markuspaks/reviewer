@@ -1,8 +1,8 @@
-{{-- The logged-in user's own settings: Bitbucket API token and password. --}}
 @php
     $user = auth()->user();
     $scopes = \App\Http\Controllers\AccountController::TOKEN_SCOPES;
 @endphp
+@can(\App\Auth\Permission::BITBUCKET_TOKEN)
 <section class="box account-settings" id="bitbucket">
     <h2 class="subtitle is-5">Your Bitbucket API token</h2>
     <p>
@@ -78,6 +78,7 @@
         </form>
     @endif
 </section>
+@endcan
 
 <section class="box account-settings" id="account">
     <h2 class="subtitle is-5">Your password</h2>

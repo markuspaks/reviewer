@@ -238,9 +238,6 @@ class Jira
         return $fields;
     }
 
-    /**
-     * A request to a Jira site (default JIRA_URL) with the Jira login.
-     */
     protected function client(PendingRequest $request, ?string $siteUrl): PendingRequest
     {
         return $request->baseUrl(rtrim($siteUrl ?? (string) config('services.jira.url'), '/'))

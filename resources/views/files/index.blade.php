@@ -15,6 +15,7 @@
         <a href="{{ url('configuration') }}#mcp">Connect an agent</a>.
     </p>
 
+    @if($manageableKinds !== [])
     <section class="box">
         <h2 class="subtitle is-5">Add a file</h2>
         <form action="{{ url('files') }}" method="post" class="js-agent-file-form">
@@ -47,8 +48,8 @@
                         <label class="label" for="new-kind">Kind</label>
                         <div class="select is-fullwidth">
                             <select name="kind" id="new-kind">
-                                @foreach($kinds as $kind => $label)
-                                    <option value="{{ $kind }}" @selected(old('kind', \App\Models\AgentFile::KIND_CODE) === $kind)>{{ $label }}</option>
+                                @foreach($manageableKinds as $kind => $label)
+                                    <option value="{{ $kind }}" @selected(old('kind', array_key_first($manageableKinds)) === $kind)>{{ $label }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -76,6 +77,9 @@
             <button class="button is-primary" type="submit">Add file</button>
         </form>
     </section>
+    @else
+        <p class="help">You can read the files. Changing them takes the code rules manager or review rules manager role.</p>
+    @endif
 
     <section class="box">
         <h2 class="subtitle is-5">Global <span class="tag is-light">{{ count($globalFiles) }}</span></h2>

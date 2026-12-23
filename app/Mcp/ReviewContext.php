@@ -8,9 +8,6 @@ use App\Models\PullRequestSnapshot;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
-/**
- * Markdown blocks the MCP tools return: pull requests (from the local copy made by the sync) and agent files.
- */
 class ReviewContext
 {
     public static function findPullRequest(string $repository, int $id): ?PullRequestSnapshot

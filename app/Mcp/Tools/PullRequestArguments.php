@@ -4,9 +4,6 @@ namespace App\Mcp\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 
-/**
- * The repository + pull_request_id arguments shared by the pull request tools.
- */
 class PullRequestArguments
 {
     public static function rules(): array
