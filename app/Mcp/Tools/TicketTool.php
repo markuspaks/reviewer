@@ -31,6 +31,9 @@ abstract class TicketTool extends Tool
     /** The Jira site the ticket was read from, set by ticket(). */
     protected ?string $site = null;
 
+    /** The Jira site of the link the ticket was given as, set by issueKey(); null when only its number was given. */
+    protected ?string $linkedSite = null;
+
     public function __construct(protected Jira $jira)
     {
     }
@@ -58,7 +61,7 @@ abstract class TicketTool extends Tool
 
     protected static function ticketSchema(JsonSchema $schema): array
     {
-        return ['ticket' => $schema->string()->description('Jira ticket number, such as ABC-123 (a Jira link works too).')->required()];
+        return ['ticket' => $schema->string()->description('Jira ticket number, such as ABC-123 or its Jira link. Pass the link when you have it: two Jira sites can have the same number.')->required()];
     }
 
     protected static function repositoriesSchema(JsonSchema $schema, string $description, bool $required): array
@@ -70,7 +73,10 @@ abstract class TicketTool extends Tool
 
     protected function issueKey(Request $request): string|Response
     {
-        $key = Jira::findIssueKey(strtoupper(trim((string) $request->get('ticket'))));
+        $ticket = trim((string) $request->get('ticket'));
+        $this->linkedSite = $this->jira->findSiteUrl($ticket);
+        // Without the site, whose name can look like a key (team-1.atlassian.net).
+        $key = Jira::findIssueKey(strtoupper($this->linkedSite !== null ? str_ireplace($this->linkedSite, '', $ticket) : $ticket));
 
         return $key ?? Response::error('No ticket number found in "' . $request->get('ticket') . '". Use a Jira key such as ABC-123.');
     }
@@ -78,7 +84,10 @@ abstract class TicketTool extends Tool
     /** @return Collection<int, PullRequestSnapshot> the ticket's open pull requests */
     protected function snapshots(string $key): Collection
     {
-        return PullRequestSnapshot::where('jira_issue_key', $key)->orderBy('repository')->orderBy('pull_request_id')->get();
+        return PullRequestSnapshot::where('jira_issue_key', $key)->orderBy('repository')->orderBy('pull_request_id')->get()
+            ->filter(fn(PullRequestSnapshot $s) => $this->linkedSite === null
+                || $this->jira->siteUrl(explode('/', $s->repository, 2)[0]) === $this->linkedSite)
+            ->values();
     }
 
     /** @return string[] workspace/repository of each of the pull requests */
@@ -95,14 +104,15 @@ abstract class TicketTool extends Tool
     }
 
     /**
-     * @param string[] $workspaces workspaces of the ticket's pull requests; their Jira sites are tried first, then the others
+     * @param string[] $workspaces workspaces of the ticket's pull requests; their Jira sites are tried first, then the others.
+     *                             A ticket given as a link is only read from the link's site
      */
     protected function ticket(string $key, array $workspaces): string
     {
-        $sites = array_values(array_unique([...array_map(fn($w) => $this->jira->siteUrl($w), $workspaces), ...$this->jira->siteUrls()]));
+        $sites = $this->linkedSite !== null ? [$this->linkedSite] : array_values(array_unique(array_filter([...array_map(fn($w) => $this->jira->siteUrl($w), $workspaces), ...$this->jira->siteUrls()])));
 
         if (!$this->jira->isConfigured()) {
-            return "# Ticket $key\n\n" . $this->localSummary($key) . "\n\n(Jira isn't set up in Reviewer, so only the synced summary is shown.)";
+            return "# Ticket $key\n\n" . $this->localSummary($key, $sites) . "\n\n(Jira isn't set up in Reviewer, so only the synced summary is shown.)";
         }
 
         $issue = null;
@@ -123,7 +133,7 @@ abstract class TicketTool extends Tool
         $heading = "# Ticket $key" . ($site ? " ($site/browse/" . rawurlencode($key) . ')' : '');
 
         if ($issue === null) {
-            return "$heading\n\n" . $this->localSummary($key) . "\n\n"
+            return "$heading\n\n" . $this->localSummary($key, $sites) . "\n\n"
                 . ($errors
                     ? "(Couldn't read the ticket from Jira: " . implode('; ', $errors) . ')'
                     : "(No Jira site has ticket $key, or the Reviewer Jira account can't see it. Tried: " . implode(', ', $sites)
@@ -227,9 +237,11 @@ abstract class TicketTool extends Tool
         return count($responses) === 1 ? $responses[0] : Response::make($responses);
     }
 
-    protected function localSummary(string $key): string
+    /** @param string[] $sites Jira sites, the ticket's most likely one first */
+    protected function localSummary(string $key, array $sites): string
     {
-        $issue = JiraIssue::find($key);
+        $issues = JiraIssue::where('key', $key)->whereIn('site', $sites)->get()->keyBy('site');
+        $issue = array_find(array_map(fn(string $site) => $issues->get($site), $sites), fn(?JiraIssue $issue) => $issue !== null);
 
         return $issue
             ? "**{$issue->summary}**\n\n- assignee: " . ($issue->assignee['displayName'] ?? 'nobody')

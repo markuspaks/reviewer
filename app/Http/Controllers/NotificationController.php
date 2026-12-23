@@ -14,7 +14,7 @@ class NotificationController extends Controller
     public function index(Bitbucket $bitbucket): Factory|View|Application
     {
         return view('notifications.index', [
-            'users' => $bitbucket->getUsersWithAssignedPullRequests($bitbucket->getAllUsers()),
+            'users' => $bitbucket->getUsersWithTicketsInReview($bitbucket->getAllUsers()),
         ]);
     }
 
@@ -22,10 +22,10 @@ class NotificationController extends Controller
     {
         $uuidsFilter = array_keys($request->input('send', []));
         $users = $bitbucket->getUsers($uuidsFilter);
-        $usersWithPullRequests = $bitbucket->getUsersWithAssignedPullRequests($users);
+        $usersWithTickets = $bitbucket->getUsersWithTicketsInReview($users);
         $sendEmails = new SendEmails();
-        $sendEmails->sendEmails($usersWithPullRequests);
+        $sendEmails->sendEmails($usersWithTickets);
 
-        return view('notifications.emails-sent', ['users' => $usersWithPullRequests]);
+        return view('notifications.emails-sent', ['users' => $usersWithTickets]);
     }
 }

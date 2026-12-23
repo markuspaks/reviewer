@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Auth\Home;
 use App\Auth\Permission;
+use App\Models\JiraIssue;
 use App\Models\PullRequest;
 use App\Models\PullRequestGroup;
 use App\Services\Bitbucket;
@@ -28,35 +29,42 @@ class ReviewController extends Controller
             return redirect()->to(Home::url($request->user()));
         }
 
-        $allPullRequests = $bitbucket->getAllPullRequests();
+        $allGroups = $bitbucket->getTicketsInReview();
 
-        // The reviewer counters come first and count all open pull requests: the filters below count within the
-        // selected reviewers. The counters show work items (Jira tickets; a pull request without one counts on its
-        // own), like the list.
-        $users = $bitbucket->getUsersWithAssignedPullRequests($bitbucket->getAllUsers(), $allPullRequests);
-        foreach ($users as $key => $user) {
-            $users[$key]['work_items'] = count(PullRequestGroup::fromPullRequests($user['pull_requests']));
+        // The reviewer counters come first and count all tickets in review: the filters below count within the
+        // selected reviewers.
+        $users = $bitbucket->getUsersWithTicketsInReview($bitbucket->getAllUsers());
+        foreach ($users as $uuid => $user) {
+            $users[$uuid]['pull_requests'] = self::countPullRequests($user['tickets']);
+            $users[$uuid]['tickets'] = count($user['tickets']);
         }
 
         $reviewers = array_values(array_filter(
             explode(',', (string) $request->query('reviewer')),
             fn($uuid) => array_key_exists($uuid, $users),
         ));
-        $pullRequests = $reviewers === [] ? $allPullRequests : array_values(array_filter(
-            $allPullRequests,
-            fn(PullRequest $pullRequest) => self::hasAssignee($pullRequest, $reviewers),
+        $groups = $reviewers === [] ? $allGroups : array_values(array_filter(
+            $allGroups,
+            fn(PullRequestGroup $group) => $group->isAssignedTo($reviewers),
         ));
 
-        $workspaces = self::countBy(
-            array_map(fn(PullRequest $pullRequest) => $pullRequest->getWorkspace(), $allPullRequests),
-            $pullRequests,
-            fn(PullRequest $pullRequest) => $pullRequest->getWorkspace(),
-        );
-        $repositories = self::countBy(
-            array_map(fn(PullRequest $pullRequest) => $pullRequest->getRepository(), $allPullRequests),
-            $pullRequests,
-            fn(PullRequest $pullRequest) => $pullRequest->getRepository(),
-        );
+        $projects = [];
+        foreach (JiraIssue::projectLabels(array_map(fn(PullRequestGroup $group) => $group->getIssue(), $allGroups)) as $key => $label) {
+            $inProject = array_filter($groups, fn(PullRequestGroup $group) => $group->getIssue()->projectKey() === $key);
+            $projects[$key] = ['label' => $label, 'tickets' => count($inProject), 'pull_requests' => self::countPullRequests($inProject)];
+        }
+        // Projects without tickets go last; the rest of the order stays.
+        uasort($projects, fn($a, $b) => ($b['tickets'] > 0) <=> ($a['tickets'] > 0));
+        $project = array_key_exists((string) $request->query('project'), $projects) ? $request->query('project') : null;
+        if ($project !== null) {
+            $isInProject = fn(PullRequestGroup $group) => $group->getIssue()->projectKey() === $project;
+            $allGroups = array_values(array_filter($allGroups, $isInProject));
+            $groups = array_values(array_filter($groups, $isInProject));
+        }
+
+        // The other filters are about pull requests, so tickets without any show only while none is chosen.
+        $workspaces = self::countBy($allGroups, $groups, fn(PullRequest $pullRequest) => $pullRequest->getWorkspace());
+        $repositories = self::countBy($allGroups, $groups, fn(PullRequest $pullRequest) => $pullRequest->getRepository());
         ksort($workspaces, SORT_NATURAL | SORT_FLAG_CASE);
         ksort($repositories, SORT_NATURAL | SORT_FLAG_CASE);
 
@@ -69,16 +77,21 @@ class ReviewController extends Controller
             $repositories = array_filter($repositories, fn($name) => str_starts_with($name, "$workspace/"), ARRAY_FILTER_USE_KEY);
         }
 
-        $inWorkspaceAndRepository = fn(PullRequest $pullRequest) =>
-            ($workspace === null || $pullRequest->getWorkspace() === $workspace)
-            && ($repository === null || $pullRequest->getRepository() === $repository);
-        $pullRequests = array_values(array_filter($pullRequests, $inWorkspaceAndRepository));
+        if ($workspace !== null || $repository !== null) {
+            $inWorkspaceAndRepository = fn(PullRequest $pullRequest) =>
+                ($workspace === null || $pullRequest->getWorkspace() === $workspace)
+                && ($repository === null || $pullRequest->getRepository() === $repository);
+            $allGroups = self::withPullRequests($allGroups, $inWorkspaceAndRepository);
+            $groups = self::withPullRequests($groups, $inWorkspaceAndRepository);
+        }
 
         $authorUsers = [];
-        foreach (array_filter($allPullRequests, $inWorkspaceAndRepository) as $pullRequest) {
-            $authorUsers[$pullRequest->getAuthor()['uuid']] = $pullRequest->getAuthor();
+        foreach ($allGroups as $group) {
+            foreach ($group->getPullRequests() as $pullRequest) {
+                $authorUsers[$pullRequest->getAuthor()['uuid']] = $pullRequest->getAuthor();
+            }
         }
-        $authors = self::countBy(array_keys($authorUsers), $pullRequests, fn(PullRequest $pullRequest) => $pullRequest->getAuthor()['uuid']);
+        $authors = self::countBy($allGroups, $groups, fn(PullRequest $pullRequest) => $pullRequest->getAuthor()['uuid']);
         foreach ($authors as $uuid => $counts) {
             $authors[$uuid]['user'] = $authorUsers[$uuid];
         }
@@ -86,15 +99,16 @@ class ReviewController extends Controller
 
         $author = array_key_exists((string) $request->query('author'), $authors) ? $request->query('author') : null;
         if ($author !== null) {
-            $pullRequests = array_values(array_filter($pullRequests, fn(PullRequest $pullRequest) => $pullRequest->getAuthor()['uuid'] === $author));
+            $groups = self::withPullRequests($groups, fn(PullRequest $pullRequest) => $pullRequest->getAuthor()['uuid'] === $author);
         }
 
         $sort = array_key_exists((string) $request->query('sort'), self::SORTS) ? $request->query('sort') : array_key_first(self::SORTS);
 
         return view('reviews.index', [
             'users' => $users,
-            'pullRequests' => $pullRequests,
-            'groups' => self::sortGroups(PullRequestGroup::fromPullRequests($pullRequests), $sort),
+            'groups' => self::sortGroups($groups, $sort),
+            'pullRequestCount' => self::countPullRequests($groups),
+            'projects' => $projects,
             'workspaces' => $workspaces,
             'repositories' => $repositories,
             'authors' => $authors,
@@ -102,6 +116,7 @@ class ReviewController extends Controller
             'sort' => $sort,
             // Kept on every link of the page; the default sort stays out of the URL.
             'filters' => array_filter([
+                'project' => $project,
                 'workspace' => $workspace,
                 'repository' => $repository,
                 'author' => $author,
@@ -112,43 +127,56 @@ class ReviewController extends Controller
     }
 
     /**
-     * @param string[] $reviewers user UUIDs
+     * The groups with only their matching pull requests, without the groups that have none.
+     *
+     * @param PullRequestGroup[] $groups
+     * @param callable(PullRequest): bool $matches
+     * @return PullRequestGroup[]
      */
-    protected static function hasAssignee(PullRequest $pullRequest, array $reviewers): bool
+    protected static function withPullRequests(array $groups, callable $matches): array
     {
-        foreach ($pullRequest->getAssignees() as $assignee) {
-            if (in_array($assignee['uuid'], $reviewers, true)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_values(array_filter(
+            array_map(fn(PullRequestGroup $group) => $group->filter($matches), $groups),
+            fn(PullRequestGroup $group) => $group->count() > 0,
+        ));
     }
 
     /**
-     * Work items (Jira tickets; a pull request without one counts on its own) and pull requests per key.
-     * Every key is present, with zeros when none of the pull requests has it.
+     * @param PullRequestGroup[] $groups
+     */
+    protected static function countPullRequests(array $groups): int
+    {
+        return array_sum(array_map(fn(PullRequestGroup $group) => $group->count(), $groups));
+    }
+
+    /**
+     * Tickets and pull requests per key. Every key of $allGroups is present, with zeros when $groups has none of it.
      *
-     * @param string[] $keys
-     * @param PullRequest[] $pullRequests
+     * @param PullRequestGroup[] $allGroups
+     * @param PullRequestGroup[] $groups
      * @param callable(PullRequest): string $keyOf
      * @return array<string, array{tickets: int, pull_requests: int}>
      */
-    protected static function countBy(array $keys, array $pullRequests, callable $keyOf): array
+    protected static function countBy(array $allGroups, array $groups, callable $keyOf): array
     {
-        $byKey = array_fill_keys($keys, []);
-        foreach ($pullRequests as $pullRequest) {
-            $byKey[$keyOf($pullRequest)][] = $pullRequest;
+        $counts = [];
+        foreach ($allGroups as $group) {
+            foreach ($group->getPullRequests() as $pullRequest) {
+                $counts[$keyOf($pullRequest)] = ['tickets' => 0, 'pull_requests' => 0];
+            }
+        }
+        foreach ($groups as $group) {
+            foreach (array_count_values(array_map($keyOf, $group->getPullRequests())) as $key => $pullRequestCount) {
+                $counts[$key]['tickets']++;
+                $counts[$key]['pull_requests'] += $pullRequestCount;
+            }
         }
 
-        return array_map(fn(array $keyPullRequests) => [
-            'tickets' => count(PullRequestGroup::fromPullRequests($keyPullRequests)),
-            'pull_requests' => count($keyPullRequests),
-        ], $byKey);
+        return $counts;
     }
 
     /**
-     * Groups come most recently updated first. By size, groups whose size isn't synced yet go last;
+     * Groups come most recently updated first. By size, groups without pull requests or whose size isn't synced yet go last;
      * equal sizes keep the most recently updated first (usort is stable).
      *
      * @param PullRequestGroup[] $groups

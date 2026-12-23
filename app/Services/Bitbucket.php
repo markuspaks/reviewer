@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\BitbucketUser;
+use App\Models\JiraIssue;
 use App\Models\PullRequest;
+use App\Models\PullRequestGroup;
 use App\Models\PullRequestSnapshot;
 use App\Models\User;
 
@@ -16,6 +18,9 @@ class Bitbucket
     protected ?array $pullRequests = null;
 
     protected ?array $users = null;
+
+    /** @var PullRequestGroup[]|null */
+    protected ?array $ticketsInReview = null;
 
     /**
      * Open pull requests, most recently updated first.
@@ -76,26 +81,51 @@ class Bitbucket
         return null;
     }
 
+    /**
+     * The workspace member that a Jira user is. Someone who isn't a member is described like one, without a uuid.
+     */
+    public function getJiraUser(array $jiraUser): array
+    {
+        return $this->findUserByAccountId($jiraUser['accountId']) ?? [
+            'uuid' => null,
+            'account_id' => $jiraUser['accountId'],
+            'nickname' => $jiraUser['displayName'] ?? $jiraUser['accountId'],
+            'display_name' => $jiraUser['displayName'] ?? null,
+            'links' => ['avatar' => ['href' => $jiraUser['avatarUrls']['48x48'] ?? null]],
+        ];
+    }
+
     public function getUsers(?array $uuidsFilter = null): array
     {
         return array_filter($this->getAllUsers(), fn($key) => in_array($key, $uuidsFilter), ARRAY_FILTER_USE_KEY);
     }
 
     /**
-     * @param PullRequest[]|null $pullRequests only these pull requests (default all)
+     * Tickets in review with their open pull requests, most recently updated first.
+     *
+     * @return PullRequestGroup[]
      */
-    public function getUsersWithAssignedPullRequests(array $users, ?array $pullRequests = null): array
+    public function getTicketsInReview(): array
     {
-        foreach ($users as $key => $user) {
-            $users[$key]['pull_requests'] = [];
-        }
-        foreach ($pullRequests ?? $this->getAllPullRequests() as $pullRequest) {
-            foreach ($pullRequest->getAssignees() as $assignee) {
-                if (!isset($users[$assignee['uuid']])) {
-                    continue;
-                }
-                $users[$assignee['uuid']]['pull_requests'][] = $pullRequest;
-            }
+        return $this->ticketsInReview ??= PullRequestGroup::fromIssues(
+            JiraIssue::where('is_finished', false)->get()->filter(fn(JiraIssue $issue) => $issue->isInReview()),
+            $this->getAllPullRequests(),
+            $this,
+        );
+    }
+
+    /**
+     * The users, each with the "tickets" in review that are assigned to them.
+     *
+     * @return array<string, array>
+     */
+    public function getUsersWithTicketsInReview(array $users): array
+    {
+        foreach ($users as $uuid => $user) {
+            $users[$uuid]['tickets'] = array_values(array_filter(
+                $this->getTicketsInReview(),
+                fn(PullRequestGroup $ticket) => $ticket->isAssignedTo([$uuid]),
+            ));
         }
 
         return $users;

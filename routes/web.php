@@ -4,6 +4,7 @@ use App\Auth\Permission;
 use App\Http\Controllers\AgentFileController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ConfigurationController;
+use App\Http\Controllers\DevelopController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\McpTokenController;
 use App\Http\Controllers\NotificationController;
@@ -22,6 +23,7 @@ Route::middleware('auth')->group(function () {
     Route::post('logout', [LoginController::class, 'destroy'])->name('logout');
 
     Route::get('/', [ReviewController::class, 'index'])->name('reviews.index');
+    Route::get('develop', [DevelopController::class, 'index'])->name('develop.index')->can(Permission::TICKETS_LIST);
     Route::get('/notifications', [NotificationController::class, 'index'])->can(Permission::NOTIFICATIONS_VIEW);
     Route::post('/notifications/emails', [NotificationController::class, 'sendEmails'])->can(Permission::NOTIFICATIONS_SEND);
 

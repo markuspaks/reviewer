@@ -162,24 +162,12 @@ class PullRequest
             return null;
         }
 
-        $jiraAssignee = app(Jira::class)->getIssueAssignee($issueKey);
+        $jiraAssignee = app(Jira::class)->getIssueAssignee($issueKey, $this->getWorkspace());
         if (!isset($jiraAssignee['accountId'])) {
             return null;
         }
 
-        $user = $this->findParticipantByAccountId($jiraAssignee['accountId'])
-            ?? $this->bitbucket->findUserByAccountId($jiraAssignee['accountId']);
-
-        // Not a Bitbucket workspace member: show the Jira user, it just won't be counted per reviewer.
-        $user ??= [
-            'uuid' => null,
-            'account_id' => $jiraAssignee['accountId'],
-            'nickname' => $jiraAssignee['displayName'] ?? $jiraAssignee['accountId'],
-            'display_name' => $jiraAssignee['displayName'] ?? null,
-            'links' => ['avatar' => ['href' => $jiraAssignee['avatarUrls']['48x48'] ?? null]],
-        ];
-
-        return [$user];
+        return [$this->findParticipantByAccountId($jiraAssignee['accountId']) ?? $this->bitbucket->getJiraUser($jiraAssignee)];
     }
 
     protected function findParticipantByAccountId(string $accountId): ?array

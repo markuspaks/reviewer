@@ -83,7 +83,7 @@ if (location.hash.startsWith('#file-')) {
     }
 }
 
-// Reviews: the workspace and repository filters apply when changed. A new workspace starts with all its repositories.
+// Reviews and Develop: the filters apply when changed. A new workspace starts with all its repositories.
 document.querySelectorAll('.review-filters select').forEach((select) => {
     select.addEventListener('change', () => {
         const form = select.form;
@@ -91,5 +91,25 @@ document.querySelectorAll('.review-filters select').forEach((select) => {
             form.querySelector('.js-filter-repository').value = '';
         }
         form.requestSubmit();
+    });
+});
+
+// Multi-selects (a dropdown of checkboxes): the summary lists the selection; close on outside click or Escape.
+document.querySelectorAll('.js-multi-select').forEach((select) => {
+    const summary = select.querySelector('summary');
+    select.addEventListener('change', () => {
+        const values = [...select.querySelectorAll('input:checked')].map((input) => input.value);
+        summary.textContent = values.join(', ') || summary.dataset.empty;
+    });
+    document.addEventListener('click', (event) => {
+        if (!select.contains(event.target)) {
+            select.open = false;
+        }
+    });
+    select.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && select.open) {
+            select.open = false;
+            summary.focus();
+        }
     });
 });

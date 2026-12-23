@@ -84,7 +84,7 @@ class PullRequestReviewController extends Controller
             'lastPipeline' => $snapshot?->last_pipeline,
             'issueKey' => $issueKey,
             'issueUrl' => $issueKey ? $jira->getIssueUrl($issueKey, $workspace) : null,
-            'issueSummary' => $issueKey ? $jira->getIssueSummary($issueKey) : null,
+            'issueSummary' => $issueKey ? $jira->getIssueSummary($issueKey, $workspace) : null,
             'currentUserUuid' => $this->currentUserUuid(),
         ]);
     }

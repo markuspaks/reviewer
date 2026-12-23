@@ -26,6 +26,7 @@ class WebPermissionsTest extends TestCase
             'send emails' => ['post', 'notifications/emails', [Role::CONFIGURATION_MANAGER]],
             'save settings' => ['put', 'configuration', [Role::CONFIGURATION_MANAGER]],
             'save logins and roles' => ['put', 'configuration/users', [Role::CONFIGURATION_MANAGER]],
+            'develop page' => ['get', 'develop', [Role::DEVELOPER]],
             'files page' => ['get', 'files', [Role::REVIEWER, Role::CODE_RULES_MANAGER, Role::REVIEW_RULES_MANAGER]],
             'create mcp token' => ['post', 'configuration/mcp-token', [Role::DEVELOPER, Role::REVIEWER, Role::CODE_RULES_MANAGER, Role::REVIEW_RULES_MANAGER]],
             'remove mcp token' => ['delete', 'configuration/mcp-token', [Role::DEVELOPER, Role::REVIEWER, Role::CODE_RULES_MANAGER, Role::REVIEW_RULES_MANAGER]],
@@ -82,7 +83,7 @@ class WebPermissionsTest extends TestCase
     public function test_the_list_is_for_reviewers_and_sends_others_to_their_first_page(): void
     {
         $this->actingAs($this->user([Role::REVIEWER]))->get('/')->assertOk();
-        $this->actingAs($this->user([Role::DEVELOPER], 'dev@example.com'))->get('/')->assertRedirect(url('configuration'));
+        $this->actingAs($this->user([Role::DEVELOPER], 'dev@example.com'))->get('/')->assertRedirect(url('develop'));
         $this->actingAs($this->user([Role::CODE_RULES_MANAGER], 'rules@example.com'))->get('/')->assertRedirect(url('files'));
         $this->actingAs($this->user([Role::CONFIGURATION_MANAGER], 'admin@example.com'))->get('/')->assertRedirect(url('notifications'));
     }
@@ -91,19 +92,19 @@ class WebPermissionsTest extends TestCase
     {
         $this->user([Role::DEVELOPER]);
 
-        $this->post('login', ['email' => 'jane@example.com', 'password' => 'secret-password'])->assertRedirect(url('configuration'));
+        $this->post('login', ['email' => 'jane@example.com', 'password' => 'secret-password'])->assertRedirect(url('develop'));
     }
 
     public function test_the_navigation_and_account_page_show_only_what_the_roles_allow(): void
     {
         $developer = $this->actingAs($this->user([Role::DEVELOPER]))->get('configuration');
-        $developer->assertSee('MCP for agents')->assertSee('Your Bitbucket API token')->assertSee('>Account<', false)
+        $developer->assertSee('MCP for agents')->assertSee('Your Bitbucket API token')->assertSee('>Account<', false)->assertSee('>Develop<', false)
             ->assertDontSee('Assignee source')->assertDontSee('Logins and roles')
             ->assertDontSee('>Reviews<', false)->assertDontSee('>Files<', false)->assertDontSee('Send Emails');
 
         $reviewer = $this->actingAs($this->user([Role::REVIEWER], 'rev@example.com'))->get('configuration');
         $reviewer->assertSee('Your Bitbucket API token')->assertSee('MCP for agents')->assertSee('>Reviews<', false)->assertSee('>Files<', false)
-            ->assertDontSee('Assignee source');
+            ->assertDontSee('Assignee source')->assertDontSee('>Develop<', false);
 
         $manager = $this->actingAs($this->user([Role::CONFIGURATION_MANAGER], 'admin@example.com'))->get('configuration');
         $manager->assertSee('Assignee source')->assertSee('Logins and roles')->assertSee('Send Emails')->assertSee('>Configuration<', false)

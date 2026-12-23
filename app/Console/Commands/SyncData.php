@@ -10,7 +10,7 @@ class SyncData extends Command
 {
     protected $signature = 'reviewer:sync {--full : Re-read everything instead of only what changed}';
 
-    protected $description = 'Copy open pull requests, workspace members and Jira issues into the local database';
+    protected $description = 'Copy open pull requests, workspace members and Jira tickets into the local database';
 
     public function handle(Sync $sync): int
     {

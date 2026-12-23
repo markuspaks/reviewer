@@ -30,7 +30,7 @@ final class Role
     ];
 
     public const DESCRIPTIONS = [
-        self::DEVELOPER => 'Develops tickets with an agent (develop_ticket, self_review) and reads pull requests, their diffs and comments. No list, no commenting.',
+        self::DEVELOPER => 'Sees the tickets to develop, develops them with an agent (develop_ticket, self_review) and reads pull requests, their diffs and comments. No pull request list, no commenting.',
         self::REVIEWER => 'Reviews pull requests, here and through MCP: the list, unsent comments, sending them, approving, resolving threads; reads the files for agents.',
         self::CODE_RULES_MANAGER => 'Reads the files for agents and earlier review comments; adds, changes and deletes the code files, on the Files page and with save_agent_file.',
         self::REVIEW_RULES_MANAGER => 'Reads the files for agents and earlier review comments; adds, changes and deletes the review files, on the Files page and with save_agent_file.',

@@ -8,28 +8,33 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-class AssignedPullRequests extends Mailable
+class TicketsInReview extends Mailable
 {
     use Queueable, SerializesModels;
 
     protected array $user;
 
-    public function __construct($user)
+    /**
+     * @param array $user workspace member with the tickets, see Bitbucket::getUsersWithTicketsInReview()
+     */
+    public function __construct(array $user)
     {
         $this->user = $user;
     }
 
     public function envelope(): Envelope
     {
+        $count = count($this->user['tickets']);
+
         return new Envelope(
-            subject: count($this->user['pull_requests']) . ' pull requests waiting for you',
+            subject: $count . ($count === 1 ? ' ticket' : ' tickets') . ' in review waiting for you',
         );
     }
 
     public function content(): Content
     {
         return new Content(
-            markdown: 'mails.assigned-pull-requests',
+            markdown: 'mails.tickets-in-review',
             with: ['user' => $this->user],
         );
     }

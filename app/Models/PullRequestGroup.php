@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Services\Bitbucket;
 use App\Services\Jira;
+use Illuminate\Support\Carbon;
 
 /**
- * Pull requests that belong to the same Jira issue (or a single pull request without one).
+ * A Jira issue with its open pull requests, if it has any.
  */
 class PullRequestGroup
 {
@@ -13,38 +15,56 @@ class PullRequestGroup
      * @param PullRequest[] $pullRequests newest first
      */
     public function __construct(
-        protected ?string $issueKey,
+        protected JiraIssue $issue,
         protected array $pullRequests,
+        protected Bitbucket $bitbucket,
     ) {
     }
 
     /**
-     * Group by Jira issue key. Pull requests without a key get a group of their own.
-     * Groups keep the order of their newest pull request.
+     * One group per issue, most recently updated first. Pull requests of other issues are left out. Issues are matched
+     * by site and key, since two sites can have the same key.
      *
+     * @param iterable<JiraIssue> $issues
      * @param PullRequest[] $pullRequests newest first
      * @return PullRequestGroup[]
      */
-    public static function fromPullRequests(array $pullRequests): array
+    public static function fromIssues(iterable $issues, array $pullRequests, Bitbucket $bitbucket): array
     {
-        $grouped = [];
+        $byIssue = [];
         foreach ($pullRequests as $pullRequest) {
-            $groupKey = $pullRequest->getJiraIssueKey() ?? 'pr:' . $pullRequest->getData()['links']['html']['href'];
-            $grouped[$groupKey][] = $pullRequest;
+            if (($issueKey = $pullRequest->getJiraIssueKey()) !== null) {
+                $byIssue[app(Jira::class)->siteUrl($pullRequest->getWorkspace()) . ' ' . $issueKey][] = $pullRequest;
+            }
         }
 
         $groups = [];
-        foreach ($grouped as $groupKey => $groupPullRequests) {
-            $issueKey = str_starts_with($groupKey, 'pr:') ? null : $groupKey;
-            $groups[] = new self($issueKey, $groupPullRequests);
+        foreach ($issues as $issue) {
+            $groups[] = new self($issue, $byIssue["$issue->site $issue->key"] ?? [], $bitbucket);
         }
+        usort($groups, fn(self $a, self $b) => $b->getUpdatedOn() <=> $a->getUpdatedOn());
 
         return $groups;
     }
 
-    public function getIssueKey(): ?string
+    /**
+     * The group with only the pull requests that match.
+     *
+     * @param callable(PullRequest): bool $matches
+     */
+    public function filter(callable $matches): self
     {
-        return $this->issueKey;
+        return new self($this->issue, array_values(array_filter($this->pullRequests, $matches)), $this->bitbucket);
+    }
+
+    public function getIssue(): JiraIssue
+    {
+        return $this->issue;
+    }
+
+    public function getIssueKey(): string
+    {
+        return $this->issue->key;
     }
 
     /**
@@ -62,32 +82,37 @@ class PullRequestGroup
 
     public function getTitle(): string
     {
-        $summary = $this->issueKey ? app(Jira::class)->getIssueSummary($this->issueKey) : null;
-
-        return $summary ?? $this->pullRequests[0]->getData()['title'];
+        return $this->issue->summary ?? $this->issue->key;
     }
 
-    public function getUrl(): ?string
+    public function getUrl(): string
     {
-        if ($this->issueKey) {
-            return app(Jira::class)->getIssueUrl($this->issueKey, $this->pullRequests[0]->getWorkspace());
-        }
-
-        return $this->pullRequests[0]->getData()['links']['html']['href'];
-    }
-
-    public function getUpdatedOn(): string
-    {
-        return max(array_map(fn(PullRequest $pullRequest) => $pullRequest->getData()['updated_on'], $this->pullRequests));
+        return $this->issue->getUrl();
     }
 
     /**
-     * Combined diff size of the group's pull requests, or null while any of them hasn't been synced yet.
+     * When the issue or one of its pull requests was last updated.
+     */
+    public function getUpdatedOn(): ?Carbon
+    {
+        return collect($this->pullRequests)
+            ->map(fn(PullRequest $pullRequest) => Carbon::parse($pullRequest->getData()['updated_on']))
+            ->push($this->issue->issue_updated_on)
+            ->filter()
+            ->max();
+    }
+
+    /**
+     * Combined diff size of the group's pull requests, or null while any of them hasn't been synced yet or when there are none.
      *
      * @return array{files: int, lines_added: int, lines_removed: int, lines: int}|null
      */
     public function getDiffSize(): ?array
     {
+        if ($this->pullRequests === []) {
+            return null;
+        }
+
         $total = ['files' => 0, 'lines_added' => 0, 'lines_removed' => 0];
         foreach ($this->pullRequests as $pullRequest) {
             $size = $pullRequest->getDiffSize();
@@ -108,9 +133,24 @@ class PullRequestGroup
         return self::uniqueUsers(array_map(fn(PullRequest $pullRequest) => $pullRequest->getData()['author'], $this->pullRequests));
     }
 
+    /**
+     * Those the pull requests are waiting on; without pull requests, the issue's assignee.
+     */
     public function getAssignees(): array
     {
+        if ($this->pullRequests === []) {
+            return isset($this->issue->assignee['accountId']) ? [$this->bitbucket->getJiraUser($this->issue->assignee)] : [];
+        }
+
         return self::uniqueUsers(array_merge(...array_map(fn(PullRequest $pullRequest) => $pullRequest->getAssignees(), $this->pullRequests)));
+    }
+
+    /**
+     * @param string[] $uuids user UUIDs
+     */
+    public function isAssignedTo(array $uuids): bool
+    {
+        return array_any($this->getAssignees(), fn(array $assignee) => in_array($assignee['uuid'], $uuids, true));
     }
 
     protected static function uniqueUsers(array $users): array

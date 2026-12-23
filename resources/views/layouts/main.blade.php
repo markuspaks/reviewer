@@ -24,6 +24,10 @@
 
             <div id="navbar" class="navbar-menu">
                 <div class="navbar-start">
+                    @can(\App\Auth\Permission::TICKETS_LIST)
+                        <a class="navbar-item" href="{{ url('develop') }}">Develop</a>
+                    @endcan
+
                     @can(\App\Auth\Permission::PULL_REQUESTS_LIST)
                         <a class="navbar-item" href="{{ url('') }}">Reviews</a>
                     @endcan

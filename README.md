@@ -55,6 +55,8 @@ Without it, assignees come from Bitbucket reviewers.
 If a workspace uses another Jira site, set it under **Jira site per workspace** on the Configuration page. The same
 account must be able to open every site.
 
+To sync only some projects of a site, select them under **Projects to sync per Jira site**.
+
 ## First sync
 
 Users are linked to Bitbucket workspace members, so sync before creating any:
@@ -88,7 +90,7 @@ Configuration page (there is always at least one configuration manager).
 
 | Role | May | In the UI | Through MCP |
 |---|---|---|---|
-| `developer` | Develop tickets and self-review the changes; read open pull requests, diffs and comments | Own account; review pages read-only (with a Bitbucket token) | `develop_ticket`, `self_review`, `get_pull_request*` |
+| `developer` | See the tickets that aren't in review; develop tickets and self-review the changes; read open pull requests, diffs and comments | Develop page; own account; review pages read-only (with a Bitbucket token) | `develop_ticket`, `self_review`, `get_pull_request*` |
 | `reviewer` | Review tickets: the list, open pull requests, earlier review comments, unsent comments, sending them, approving, editing pending comments, resolving threads; read the files for agents | Pull request list, review pages, Files page read-only | `review_ticket`, `get_pull_request*`, `get_previous_comments`, `*_review_comment`, `resolve_comment_thread`, `list_agent_files` |
 | `code-rules-manager` | Read the files for agents and earlier review comments; add, change and delete *code* files | Files page | `list_agent_files`, `get_previous_comments`, `save_agent_file` for *code* files |
 | `review-rules-manager` | Read the files for agents and earlier review comments; add, change and delete *review* files | Files page | `list_agent_files`, `get_previous_comments`, `save_agent_file` for *review* files |
@@ -99,9 +101,20 @@ review page and with `get_pull_request_diff` is one action. Which role holds whi
 An MCP token acts as its user: the agent is given only the tools whose permission the user has, and the tools refuse a
 call without it.
 
+## Reviews page
+
+Lists the Jira tickets in review (`review_statuses` in `config/reviewer.php`) with their open pull requests, also tickets
+that have none. Open pull requests of tickets in another status aren't listed.
+
+## Develop page
+
+Lists the unfinished tickets of the synced projects that `JIRA_EMAIL` can browse, except those in review
+(`review_statuses` in `config/reviewer.php`). It opens with the user's own tickets; the sync refreshes them.
+
 ## Scheduler
 
-Add the Laravel scheduler to cron. It runs `reviewer:sync` every five minutes and `send-emails` at 08:00 on weekdays.
+Add the Laravel scheduler to cron. It runs `reviewer:sync` every five minutes and `send-emails` at 08:00 on weekdays
+(everyone's assigned tickets in review, as on the Reviews page).
 
 ```cron
 * * * * * cd /path/to/reviewer && php artisan schedule:run >> /dev/null 2>&1

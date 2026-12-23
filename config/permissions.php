@@ -8,6 +8,7 @@ return [
     'roles' => [
 
         Role::DEVELOPER => [
+            Permission::TICKETS_LIST,
             Permission::TICKETS_DEVELOP,
             Permission::TICKETS_SELF_REVIEW,
             Permission::PULL_REQUESTS_VIEW,

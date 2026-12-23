@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\BitbucketUser;
-use App\Models\JiraIssue;
 use App\Models\PullRequest;
 use App\Models\PullRequestSnapshot;
 use App\Models\Setting;
@@ -44,6 +43,7 @@ class Sync
     public function __construct(
         protected BitbucketManager $bitbucket,
         protected Jira $jira,
+        protected JiraSync $jiraSync,
     ) {
     }
 
@@ -147,26 +147,30 @@ class Sync
         ($this->log)("Scanned $scanned repositories: " . count($snapshots) . ' open pull requests, '
             . $this->changedPullRequests . ' new or changed');
 
-        $issueKeys = array_values(array_filter(array_unique(array_column($snapshots, 'jira_issue_key'))));
         // Each issue is read from the Jira site of the workspace its pull requests are in.
-        $issueSites = [];
+        $issueKeys = [];
         foreach ($snapshots as $snapshot) {
-            if ($snapshot['jira_issue_key'] !== null) {
-                $issueSites[$snapshot['jira_issue_key']] ??= $this->jira->siteUrl(explode('/', $snapshot['repository'], 2)[0]);
+            $site = $this->jira->siteUrl(explode('/', $snapshot['repository'], 2)[0]);
+            if ($snapshot['jira_issue_key'] !== null && $site !== null) {
+                $issueKeys[$site][$snapshot['jira_issue_key']] = $snapshot['jira_issue_key'];
             }
         }
-        $issues = [];
-        foreach (array_keys(array_flip($issueSites)) as $site) {
-            $issues += $this->fetchJiraIssues(array_keys(array_filter($issueSites, fn($s) => $s === $site)), $full, $site);
-        }
-        ($this->log)(count($issueKeys) . ' Jira issues, ' . count($issues) . ' fetched');
+        $issueKeys = array_map(array_values(...), $issueKeys);
+        $lastSyncedAt = Setting::getValue(self::LAST_SYNCED_AT);
+        // Two extra minutes so nothing changed while the last sync was running is missed.
+        $issues = $this->jiraSync->fetch($issueKeys, $full || $lastSyncedAt === null
+            ? null
+            : (int) ceil(Carbon::parse($lastSyncedAt)->diffInMinutes(now(), true)) + 2);
+        $referencedCount = array_sum(array_map(count(...), $issueKeys));
+        $fetchedCount = array_sum(array_map(fn(array $site) => count($site['issues']), $issues));
+        ($this->log)("$referencedCount Jira issues with pull requests, $fetchedCount fetched with the unfinished ones");
 
         DB::transaction(function () use ($users, $snapshots, $issues, $issueKeys, $updatedOn) {
             if ($users !== null) {
                 $this->saveUsers($users);
             }
             $this->saveSnapshots($snapshots);
-            $this->saveJiraIssues($issues, $issueKeys);
+            $this->jiraSync->save($issues, $issueKeys);
             Setting::setValue(self::REPOSITORY_UPDATED_ON, json_encode($updatedOn));
         });
 
@@ -177,8 +181,8 @@ class Sync
             'scanned_repositories' => $scanned,
             'pull_requests' => count($snapshots),
             'changed_pull_requests' => $this->changedPullRequests,
-            'jira_issues' => count($issueKeys),
-            'fetched_jira_issues' => count($issues),
+            'jira_issues' => $referencedCount,
+            'fetched_jira_issues' => $fetchedCount,
             'requests' => $this->requests,
             'seconds' => round(microtime(true) - $startedAt, 1),
         ];
@@ -377,41 +381,6 @@ class Sync
         return $page['values'][0] ?? null;
     }
 
-    /**
-     * Issues to (re)write: all of them on a full sync; otherwise new ones and those updated in Jira since the last sync.
-     *
-     * @param string[] $keys
-     * @return array<string, array{summary: ?string, assignee: ?array}>
-     */
-    protected function fetchJiraIssues(array $keys, bool $full, ?string $siteUrl = null): array
-    {
-        if (!$keys || !$this->jira->isConfigured()) {
-            return [];
-        }
-
-        $fetched = null;
-        $lastSyncedAt = Setting::getValue(self::LAST_SYNCED_AT);
-        if (!$full && $lastSyncedAt !== null) {
-            $known = JiraIssue::whereIn('key', $keys)->pluck('key')->all();
-            // Two extra minutes so nothing changed while the last sync was running is missed.
-            $minutes = (int) ceil(Carbon::parse($lastSyncedAt)->diffInMinutes(now(), true)) + 2;
-            $updated = $known ? $this->jira->fetchIssuesUpdatedWithin($known, $minutes, $siteUrl) : [];
-            if ($updated !== null) {
-                $fetched = $updated + $this->jira->fetchIssues(array_values(array_diff($keys, $known)), $siteUrl);
-            }
-        }
-        $fetched ??= $this->jira->fetchIssues($keys, $siteUrl);
-
-        $issues = [];
-        foreach ($fetched as $key => $fields) {
-            if ($fields !== null) {
-                $issues[$key] = ['summary' => $fields['summary'] ?? null, 'assignee' => $fields['assignee'] ?? null];
-            }
-        }
-
-        return $issues;
-    }
-
     protected function saveUsers(array $users): void
     {
         foreach ($users as $uuid => $user) {
@@ -435,20 +404,6 @@ class Sync
         }
         // Merged or declined since the last sync.
         PullRequestSnapshot::whereNotIn('id', $keep)->delete();
-    }
-
-    /**
-     * @param array<string, array> $issues fetched issues to write
-     * @param string[] $referencedKeys every issue key an open pull request refers to
-     */
-    protected function saveJiraIssues(array $issues, array $referencedKeys): void
-    {
-        foreach ($issues as $key => $issue) {
-            JiraIssue::updateOrCreate(['key' => $key], $issue);
-        }
-        if ($this->jira->isConfigured()) {
-            JiraIssue::whereNotIn('key', $referencedKeys)->delete();
-        }
     }
 
     /**

@@ -13,7 +13,7 @@
                             type="checkbox"
                             name="send[{{ $user['uuid'] }}]"
                             value="1"
-                            @checked(count($user['pull_requests']))
+                            @checked(count($user['tickets']))
                         >
                     </div>
                     <div class="column is-1">
@@ -21,7 +21,7 @@
                              alt="{{ $user['nickname'] }}"
                              title="{{ $user['nickname'] }}">
                     </div>
-                    <div class="column">{{ $user['nickname'] }} ({{ count($user['pull_requests']) }})</div>
+                    <div class="column">{{ $user['nickname'] }} ({{ count($user['tickets']) }})</div>
                 </div>
             @endforeach
 

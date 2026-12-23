@@ -13,7 +13,7 @@
                          alt="{{ $user['nickname'] }}"
                          title="{{ $user['nickname'] }}">
                 </div>
-                <div class="column">{{ $user['nickname'] }} ({{ count($user['pull_requests']) }})</div>
+                <div class="column">{{ $user['nickname'] }} ({{ count($user['tickets']) }})</div>
             </div>
         @endforeach
     </div>

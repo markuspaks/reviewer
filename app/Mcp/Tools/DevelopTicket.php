@@ -67,14 +67,15 @@ class DevelopTicket extends TicketTool
             $this->pullRequests($snapshots, $key, $request->user()->uuid),
             $scope,
             ReviewContext::files($repositories, AgentFile::KIND_CODE),
-            self::procedure($key, $repositories),
+            self::procedure($key, $repositories, $this->linkedSite ? "$this->linkedSite/browse/$key" : $key),
         ]));
     }
 
     /**
      * @param string[] $repositories
+     * @param string $ticket what to pass to self_review: the key, or the link the ticket was given as
      */
-    public static function procedure(string $key, array $repositories): string
+    public static function procedure(string $key, array $repositories, string $ticket): string
     {
         $list = $repositories ? '["' . implode('", "', $repositories) . '"]' : '[the repositories you develop in]';
         $rounds = SelfReview::MAX_ROUNDS;
@@ -88,7 +89,7 @@ class DevelopTicket extends TicketTool
                $key in the branch name. A change in one repository usually has a counterpart in the others (an API and its
                consumer, a column and its form): make the complete change across all of them.
             2. Run the repository's tests and fix what fails.
-            3. Call self_review with ticket "$key", repositories $list and round 1. It returns the team's review rules and
+            3. Call self_review with ticket "$ticket", repositories $list and round 1. It returns the team's review rules and
                the self-review procedure. If your client can run a subagent, run the self-review in a fresh one: give it the
                self_review answer and let it read the diffs itself. A reviewer without the author's assumptions finds more.
             4. Fix every finding of the round, run the tests again, and call self_review with the next round number.

@@ -20,14 +20,23 @@ class Jira
     public const SITES = 'jira_sites';
 
     /**
+     * Setting: prefixes of the projects to sync per Jira site, as JSON {"https://site.atlassian.net": ["ABC"]}.
+     * Every project of a site that isn't listed is synced.
+     */
+    public const PROJECTS = 'jira_projects';
+
+    /**
      * Matches Jira issue keys such as ABC-123.
      */
     public const ISSUE_KEY_PATTERN = '/(?<![A-Za-z0-9])([A-Z][A-Z0-9_]+-[1-9][0-9]*)(?![A-Za-z0-9])/';
 
+    /** Issue fields the sync stores (see JiraSync). */
+    protected const SYNCED_FIELDS = ['summary', 'status', 'issuetype', 'priority', 'assignee', 'updated'];
+
     /**
-     * Issue fields per issue key read in this request; null means "not synced".
+     * Issues read in this request, per site and key; null means "not synced".
      *
-     * @var array<string, array|null>
+     * @var array<string, JiraIssue|null>
      */
     protected array $issues = [];
 
@@ -69,6 +78,31 @@ class Jira
     }
 
     /**
+     * Prefixes of the projects to sync, per site that is limited to some.
+     *
+     * @return array<string, string[]> site URL => project prefixes
+     */
+    public function siteProjects(): array
+    {
+        return json_decode(Setting::getValue(self::PROJECTS) ?? '[]', true) ?: [];
+    }
+
+    public function isSynced(string $siteUrl, string $issueKey): bool
+    {
+        $projects = $this->siteProjects()[$siteUrl] ?? [];
+
+        return $projects === [] || in_array(strstr($issueKey, '-', true), $projects, true);
+    }
+
+    /**
+     * The Jira site that a link in the text points to, or null when there is no link to a site in use.
+     */
+    public function findSiteUrl(string $text): ?string
+    {
+        return array_find($this->siteUrls(), fn(string $site) => stripos($text, "$site/") !== false);
+    }
+
+    /**
      * First Jira issue key found in the given texts, checked in order.
      */
     public static function findIssueKey(?string ...$texts): ?string
@@ -85,14 +119,14 @@ class Jira
     /**
      * The Jira assignee of the issue (accountId, displayName, avatarUrls, ...), or null.
      */
-    public function getIssueAssignee(string $issueKey): ?array
+    public function getIssueAssignee(string $issueKey, ?string $workspace = null): ?array
     {
-        return $this->getIssueFields($issueKey)['assignee'] ?? null;
+        return $this->getIssue($issueKey, $workspace)?->assignee;
     }
 
-    public function getIssueSummary(string $issueKey): ?string
+    public function getIssueSummary(string $issueKey, ?string $workspace = null): ?string
     {
-        return $this->getIssueFields($issueKey)['summary'] ?? null;
+        return $this->getIssue($issueKey, $workspace)?->summary;
     }
 
     /**
@@ -152,16 +186,17 @@ class Jira
     }
 
     /**
-     * The issue's assignee and summary, from the local copy made by the sync.
+     * The issue on the workspace's Jira site, from the local copy made by the sync.
      */
-    protected function getIssueFields(string $issueKey): ?array
+    protected function getIssue(string $issueKey, ?string $workspace): ?JiraIssue
     {
-        if (!array_key_exists($issueKey, $this->issues)) {
-            $issue = JiraIssue::find($issueKey);
-            $this->issues[$issueKey] = $issue ? ['summary' => $issue->summary, 'assignee' => $issue->assignee] : null;
+        $site = $this->siteUrl($workspace);
+        $id = "$site $issueKey";
+        if (!array_key_exists($id, $this->issues)) {
+            $this->issues[$id] = JiraIssue::where('site', $site)->where('key', $issueKey)->first();
         }
 
-        return $this->issues[$issueKey];
+        return $this->issues[$id];
     }
 
     /**
@@ -183,7 +218,7 @@ class Jira
                     ->timeout(30)
                     ->post('/rest/api/3/search/jql', array_filter([
                         'jql' => $jql,
-                        'fields' => ['summary', 'assignee'],
+                        'fields' => self::SYNCED_FIELDS,
                         'maxResults' => 100,
                         'nextPageToken' => $nextPageToken,
                     ]));
@@ -204,7 +239,7 @@ class Jira
     }
 
     /**
-     * Fetch assignee and summary of the issues from Jira, 10 requests at a time. Used by the sync.
+     * Fetch the issues from Jira, 10 requests at a time. Used by the sync.
      *
      * @param string[] $issueKeys
      * @return array<string, array|null> fields per issue key; null when not found or failed
@@ -216,7 +251,7 @@ class Jira
             $responses = Http::pool(fn(Pool $pool) => array_map(
                 fn(string $issueKey) => $this->client($pool->as($issueKey), $siteUrl)
                     ->timeout(15)
-                    ->get('/rest/api/3/issue/' . rawurlencode($issueKey), ['fields' => 'assignee,summary']),
+                    ->get('/rest/api/3/issue/' . rawurlencode($issueKey), ['fields' => implode(',', self::SYNCED_FIELDS)]),
                 $chunk
             ));
 
@@ -234,6 +269,88 @@ class Jira
                 }
             }
         }
+
+        return $fields;
+    }
+
+    /**
+     * Every project of the site that the Jira login can see, by name; null when the site can't be read.
+     *
+     * @return array<string, string>|null project names per prefix
+     */
+    public function fetchProjects(string $siteUrl): ?array
+    {
+        $projects = [];
+        do {
+            try {
+                $response = $this->client(Http::createPendingRequest(), $siteUrl)
+                    ->timeout(10)
+                    ->get('/rest/api/3/project/search', ['orderBy' => 'name', 'maxResults' => 50, 'startAt' => count($projects)]);
+            } catch (ConnectionException $e) {
+                Log::warning("Could not fetch the projects of $siteUrl: " . $e->getMessage());
+                return null;
+            }
+
+            if (!$response->successful()) {
+                Log::warning("Could not fetch the projects of $siteUrl: HTTP " . $response->status());
+                return null;
+            }
+
+            $page = array_column($response->json('values') ?? [], 'name', 'key');
+            $projects += $page;
+        } while ($page !== [] && $response->json('isLast') === false);
+
+        return $projects;
+    }
+
+    /**
+     * Every issue of the site's synced projects that isn't done, 100 per request.
+     *
+     * @return array<string, array>|null fields per issue key; null when the site can't be read
+     */
+    public function fetchUnfinishedIssues(string $siteUrl): ?array
+    {
+        $jql = 'statusCategory != Done ORDER BY created DESC';
+        if ($projects = $this->siteProjects()[$siteUrl] ?? []) {
+            // Jira refuses the whole search when one of the projects doesn't exist (any more).
+            $available = $this->fetchProjects($siteUrl);
+            if ($available === null) {
+                return null;
+            }
+            $projects = array_intersect($projects, array_keys($available));
+            if ($projects === []) {
+                return [];
+            }
+            $jql = 'project in ("' . implode('", "', $projects) . "\") AND $jql";
+        }
+
+        $fields = [];
+        $nextPageToken = null;
+        do {
+            try {
+                $response = $this->client(Http::createPendingRequest(), $siteUrl)
+                    ->timeout(30)
+                    ->post('/rest/api/3/search/jql', array_filter([
+                        'jql' => $jql,
+                        'fields' => self::SYNCED_FIELDS,
+                        'maxResults' => 100,
+                        'nextPageToken' => $nextPageToken,
+                    ]));
+            } catch (ConnectionException $e) {
+                Log::warning("Could not fetch the unfinished issues of $siteUrl: " . $e->getMessage());
+                return null;
+            }
+
+            if (!$response->successful()) {
+                Log::warning("Could not fetch the unfinished issues of $siteUrl: HTTP " . $response->status());
+                return null;
+            }
+
+            foreach ($response->json('issues') ?? [] as $issue) {
+                $fields[$issue['key']] = $issue['fields'] ?? [];
+            }
+            $nextPageToken = $response->json('nextPageToken');
+        } while ($nextPageToken);
 
         return $fields;
     }

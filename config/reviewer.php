@@ -34,4 +34,16 @@ return [
 
     'full_sync_minutes' => (int) env('REVIEWER_FULL_SYNC_MINUTES', 30),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Review statuses
+    |--------------------------------------------------------------------------
+    |
+    | Jira statuses that mean a ticket is in review (case doesn't matter).
+    | The Reviews page lists these tickets, the Develop page the others.
+    |
+    */
+
+    'review_statuses' => ['In Review', 'Waiting Review'],
+
 ];

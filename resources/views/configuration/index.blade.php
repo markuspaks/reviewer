@@ -64,6 +64,40 @@
             @endforeach
         </div>
 
+        <div class="field jira-sites">
+            <label class="label">Projects to sync per Jira site</label>
+            <p class="help">
+                Select none to sync every project. Tickets of other projects don't show on the Develop and Reviews pages
+                or in the emails.
+            </p>
+            @foreach($jiraProjects as $i => $project)
+                @php $selected = old('assignee_source') === null ? $project['selected'] : old("jira_projects.$i.prefixes", []); @endphp
+                <div class="field is-horizontal">
+                    <div class="field-label is-small"><span class="label">{{ parse_url($project['site'], PHP_URL_HOST) }}</span></div>
+                    <div class="field-body">
+                        <input type="hidden" name="jira_projects[{{ $i }}][site]" value="{{ $project['site'] }}">
+                        <details class="multi-select js-multi-select">
+                            <summary class="input is-small" data-empty="All projects"
+                                     aria-label="Projects to sync from {{ parse_url($project['site'], PHP_URL_HOST) }}">{{ implode(', ', $selected) ?: 'All projects' }}</summary>
+                            <div class="multi-select-options box">
+                                @foreach($project['options'] as $prefix => $name)
+                                    <label class="checkbox">
+                                        <input type="checkbox" name="jira_projects[{{ $i }}][prefixes][]" value="{{ $prefix }}"
+                                               @checked(in_array($prefix, $selected, true)) @cannot(\App\Auth\Permission::CONFIGURATION_UPDATE) disabled @endcannot>
+                                        <strong>{{ $prefix }}</strong> {{ $name }}
+                                    </label>
+                                @endforeach
+                            </div>
+                        </details>
+                    </div>
+                </div>
+                @if(!$project['available'])
+                    <p class="help is-warning">The projects couldn't be read from Jira, so only the selected ones are listed.</p>
+                @endif
+                @error("jira_projects.$i.*") <p class="help is-danger">{{ $message }}</p> @enderror
+            @endforeach
+        </div>
+
         @can(\App\Auth\Permission::CONFIGURATION_UPDATE)
             <div class="has-text-right">
                 <button class="button is-success">Save</button>

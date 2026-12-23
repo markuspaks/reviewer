@@ -8,6 +8,8 @@ use App\Mcp\Tools\ReviewTicket;
 use App\Mcp\Tools\SelfReview;
 use App\Models\AgentFile;
 use App\Models\PullRequestSnapshot;
+use App\Models\Setting;
+use App\Services\Jira;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\CreatesUsers;
@@ -20,6 +22,13 @@ use Tests\TestCase;
 class McpTicketWorkflowsTest extends TestCase
 {
     use CreatesUsers, RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        // Settings are kept in memory between tests.
+        Setting::setValue(Jira::SITES, null);
+        parent::tearDown();
+    }
 
     public function test_develop_ticket_gives_the_code_rules_of_the_passed_repositories_and_the_develop_procedure(): void
     {
@@ -159,6 +168,26 @@ class McpTicketWorkflowsTest extends TestCase
                 'blob' => base64_encode($zip),
             ],
         ], $content);
+    }
+
+    public function test_a_ticket_link_gives_that_sites_ticket_when_two_sites_have_the_same_number(): void
+    {
+        config(['services.jira' => ['url' => 'https://acme.example.com', 'email' => 'bot@example.com', 'api_token' => 'token']]);
+        Setting::setValue(Jira::SITES, json_encode(['other' => 'https://other-1.example.com']));
+        $this->pullRequest('acme/api', 7, 'ABC-123');
+        $this->pullRequest('other/app', 8, 'ABC-123');
+        Http::fake([
+            'acme.example.com/*' => Http::response(['fields' => ['summary' => 'ACME TICKET']]),
+            'other-1.example.com/*' => Http::response(['fields' => ['summary' => 'OTHER TICKET']]),
+        ]);
+        $server = ReviewerServer::actingAs($this->user());
+
+        $server->tool(DevelopTicket::class, ['ticket' => 'https://other-1.example.com/browse/ABC-123'])
+            ->assertOk()
+            ->assertSee(['OTHER TICKET', 'other/app #8', 'self_review with ticket "https://other-1.example.com/browse/ABC-123"'])
+            ->assertDontSee(['ACME TICKET', 'acme/api']);
+        $server->tool(ReviewTicket::class, ['ticket' => 'https://acme.example.com/browse/ABC-123'])
+            ->assertOk()->assertSee(['ACME TICKET', 'acme/api #7'])->assertDontSee(['OTHER TICKET', 'other/app']);
     }
 
     protected function pullRequest(string $repository, int $id, string $key): PullRequestSnapshot

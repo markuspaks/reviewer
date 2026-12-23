@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Mail\AssignedPullRequests;
+use App\Mail\TicketsInReview;
 use Illuminate\Support\Facades\Mail;
 
 class SendEmails
@@ -10,7 +10,7 @@ class SendEmails
     public function sendEmails(array $users): void
     {
         foreach ($users as $user) {
-            if (!count($user['pull_requests'])) {
+            if (!count($user['tickets'])) {
                 continue;
             }
 
@@ -18,7 +18,7 @@ class SendEmails
                 continue;
             }
 
-            Mail::to($user['email'])->send(new AssignedPullRequests($user));
+            Mail::to($user['email'])->send(new TicketsInReview($user));
         }
     }
 }

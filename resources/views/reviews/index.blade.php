@@ -1,4 +1,4 @@
-@php use App\Models\PullRequest;use Carbon\Carbon; @endphp
+@php use Carbon\Carbon; @endphp
 @extends('layouts.main')
 
 @section('content')
@@ -7,9 +7,8 @@
     <div class="counters">
         @foreach($users as $user)
             @php
-                $pullRequestCount = count($user['pull_requests']);
-                $countTitle = "{$user['nickname']}: {$user['work_items']} " . ($user['work_items'] === 1 ? 'work item' : 'work items')
-                    . ", $pullRequestCount " . ($pullRequestCount === 1 ? 'pull request' : 'pull requests');
+                $countTitle = "{$user['nickname']}: {$user['tickets']} " . ($user['tickets'] === 1 ? 'ticket' : 'tickets')
+                    . ", {$user['pull_requests']} " . ($user['pull_requests'] === 1 ? 'pull request' : 'pull requests');
                 $isSelected = in_array($user['uuid'], $reviewers, true);
                 $toggled = $isSelected ? array_diff($reviewers, [$user['uuid']]) : [...$reviewers, $user['uuid']];
             @endphp
@@ -17,16 +16,24 @@
                href="{{ route('reviews.index', $filters + array_filter(['reviewer' => implode(',', $toggled)])) }}"
                title="{{ $countTitle }}">
                 <img class="avatar" src="{{ $user['links']['avatar']['href'] }}"
-                     alt="{{ $user['nickname'] }}"> {{ $user['work_items'] }}
+                     alt="{{ $user['nickname'] }}"> {{ $user['tickets'] }}
             </a>
         @endforeach
     </div>
 
-    {{-- Filter counts are work items (Jira tickets), with pull requests in brackets. --}}
+    {{-- Filter counts are tickets, with pull requests in brackets. --}}
     <form class="review-filters" method="get" action="{{ route('reviews.index') }}">
         @if($reviewers)
             <input type="hidden" name="reviewer" value="{{ implode(',', $reviewers) }}">
         @endif
+        <div class="select is-small">
+            <select name="project" aria-label="Project">
+                <option value="">All projects</option>
+                @foreach($projects as $key => $counts)
+                    <option value="{{ $key }}" @selected(($filters['project'] ?? null) === $key)>{{ $counts['label'] }} {{ $counts['tickets'] }} ({{ $counts['pull_requests'] }})</option>
+                @endforeach
+            </select>
+        </div>
         <div class="select is-small">
             <select name="workspace" aria-label="Workspace" class="js-filter-workspace">
                 <option value="">All workspaces</option>
@@ -76,33 +83,28 @@
                         @endforeach
                     </td>
                     <td class="nowrap">
-                        @if($issueKey = $group->getIssueKey())
-                            {{ $issueKey }}
-                            <button type="button" class="copy-prompt js-copy"
-                                    data-copy="Review ticket {{ $issueKey }} with the reviewer MCP: start with review_ticket, read each pull request's diff and comments, then add your findings as review comments."
-                                    title="Copy a prompt for an AI agent to review {{ $issueKey }} with the reviewer MCP"
-                                    aria-label="Copy AI review prompt for {{ $issueKey }}">
-                                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                                    <rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
-                                    <path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" fill="none" stroke="currentColor" stroke-width="1.5"/>
-                                </svg>
-                            </button>
-                        @else
-                            —
-                        @endif
+                        @php $issueKey = $group->getIssueKey(); @endphp
+                        {{ $issueKey }}
+                        <button type="button" class="copy-prompt js-copy"
+                                data-copy="Review ticket {{ $group->getUrl() }} with the reviewer MCP: start with review_ticket, passing it that link, read each pull request's diff and comments, then add your findings as review comments."
+                                title="Copy a prompt for an AI agent to review {{ $issueKey }} with the reviewer MCP"
+                                aria-label="Copy AI review prompt for {{ $issueKey }}">
+                            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                                <rect x="5" y="5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                                <path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                            </svg>
+                        </button>
                     </td>
-                    <td>
-                        @if($group->getUrl())
-                            <a href="{{ $group->getUrl() }}" target="_blank" rel="noopener noreferrer">{{ $group->getTitle() }}</a>
-                        @else
-                            {{ $group->getTitle() }}
-                        @endif
+                    <td class="ticket-summary">
+                        <a href="{{ $group->getUrl() }}" target="_blank" rel="noopener noreferrer">{{ $group->getTitle() }}</a>
                     </td>
                     <td class="nowrap">
-                        {{ (new Carbon($group->getUpdatedOn()))->diffForHumans() }}
+                        {{ $group->getUpdatedOn()?->diffForHumans() }}
                     </td>
                     <td class="nowrap">
-                        @include('partials.diff-size', ['size' => $group->getDiffSize()])
+                        @if($group->count())
+                            @include('partials.diff-size', ['size' => $group->getDiffSize()])
+                        @endif
                     </td>
                     <td class="nowrap">
                         @foreach($group->getAssignees() as $assignee)
@@ -112,6 +114,7 @@
                         @endforeach
                     </td>
                     <td>
+                        @if($group->count())
                         <details class="pr-pane">
                             <summary class="button is-small is-rounded"
                                      title="{{ $group->count() }} pull {{ $group->count() === 1 ? 'request' : 'requests' }}">{{ $group->count() }}</summary>
@@ -149,12 +152,13 @@
                                 @endforeach
                             </div>
                         </details>
+                        @endif
                     </td>
                 </tr>
             @endforeach
         </table>
         Total {{ count($groups) }} {{ count($groups) === 1 ? 'ticket' : 'tickets' }},
-        {{ count($pullRequests) }} pull {{ count($pullRequests) === 1 ? 'request' : 'requests' }}.
+        {{ $pullRequestCount }} pull {{ $pullRequestCount === 1 ? 'request' : 'requests' }}.
     </div>
 
 @endsection

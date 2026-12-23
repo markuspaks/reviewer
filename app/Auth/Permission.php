@@ -12,6 +12,8 @@ use App\Models\AgentFile;
 final class Permission
 {
     // Tickets and pull requests.
+    /** The list of tickets that aren't in review: the Develop page. */
+    public const TICKETS_LIST = 'tickets.list';
     /** Developing a ticket with an agent: develop_ticket. */
     public const TICKETS_DEVELOP = 'tickets.develop';
     /** Reviewing one's own changes while developing: self_review. */
