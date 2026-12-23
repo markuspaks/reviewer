@@ -45,7 +45,7 @@ class ConfigurationController extends Controller
             'jira_projects' => ['nullable', 'array'],
             'jira_projects.*.site' => ['required', 'string', Rule::in($jira->siteUrls())],
             'jira_projects.*.prefixes' => ['nullable', 'array'],
-            'jira_projects.*.prefixes.*' => ['string', 'distinct', 'regex:/^[A-Z][A-Z0-9_]+$/'],
+            'jira_projects.*.prefixes.*' => ['string', 'regex:/^[A-Z][A-Z0-9_]+$/'],
         ], [
             'jira_sites.*.url' => 'Use the site address, e.g. https://example.atlassian.net.',
         ]);

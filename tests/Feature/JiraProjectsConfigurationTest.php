@@ -47,6 +47,23 @@ class JiraProjectsConfigurationTest extends TestCase
         $this->assertSame(['ABC', 'XYZ'], $page->viewData('jiraProjects')[0]['selected']);
     }
 
+    public function test_the_same_prefix_can_be_chosen_on_two_sites(): void
+    {
+        config(['services.jira.url' => 'https://acme.atlassian.net']);
+        Setting::setValue(Jira::SITES, json_encode(['other' => 'https://other.atlassian.net']));
+
+        $this->actingAs($this->user())->put('configuration', [
+            'assignee_source' => 'jira',
+            'jira_sites' => ['other' => 'https://other.atlassian.net'],
+            'jira_projects' => [
+                ['site' => 'https://acme.atlassian.net', 'prefixes' => ['ABC', 'SD']],
+                ['site' => 'https://other.atlassian.net', 'prefixes' => ['SD']],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(['https://acme.atlassian.net' => ['ABC', 'SD'], 'https://other.atlassian.net' => ['SD']], app(Jira::class)->siteProjects());
+    }
+
     public function test_chosen_projects_stay_listed_when_jira_cannot_be_reached(): void
     {
         config(['services.jira' => ['url' => 'https://acme.atlassian.net', 'email' => 'bot@example.com', 'api_token' => 'test']]);
