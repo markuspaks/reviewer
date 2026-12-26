@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Auth\Role;
 use App\Mcp\Servers\ReviewerServer;
 use App\Mcp\Tools\AddReviewComment;
+use App\Mcp\Tools\AddTicketComment;
 use App\Mcp\Tools\DeleteReviewComments;
 use App\Mcp\Tools\DevelopTicket;
 use App\Mcp\Tools\EditReviewComment;
@@ -36,7 +37,7 @@ class McpPermissionsTest extends TestCase
     protected const ALL_TOOLS = [
         ReviewTicket::class, DevelopTicket::class, SelfReview::class, GetPullRequest::class, GetPullRequestDiff::class,
         GetPullRequestComments::class, GetPreviousComments::class, AddReviewComment::class, EditReviewComment::class,
-        DeleteReviewComments::class, ResolveCommentThread::class, ListAgentFiles::class, SaveAgentFile::class,
+        DeleteReviewComments::class, ResolveCommentThread::class, AddTicketComment::class, ListAgentFiles::class, SaveAgentFile::class,
     ];
 
     /** The get_pull_request* tools read an open pull request, like the review page: one permission. */
@@ -44,9 +45,9 @@ class McpPermissionsTest extends TestCase
 
     public function test_each_role_sees_only_its_tools(): void
     {
-        $this->assertTools([Role::DEVELOPER], [DevelopTicket::class, SelfReview::class, ...self::READ]);
+        $this->assertTools([Role::DEVELOPER], [DevelopTicket::class, SelfReview::class, AddTicketComment::class, ...self::READ]);
         $this->assertTools([Role::REVIEWER], [ReviewTicket::class, GetPreviousComments::class, AddReviewComment::class, EditReviewComment::class,
-            DeleteReviewComments::class, ResolveCommentThread::class, ListAgentFiles::class, ...self::READ]);
+            DeleteReviewComments::class, ResolveCommentThread::class, AddTicketComment::class, ListAgentFiles::class, ...self::READ]);
         $this->assertTools([Role::CODE_RULES_MANAGER], [GetPreviousComments::class, ListAgentFiles::class, SaveAgentFile::class]);
         $this->assertTools([Role::REVIEW_RULES_MANAGER], [GetPreviousComments::class, ListAgentFiles::class, SaveAgentFile::class]);
         $this->assertTools([Role::CONFIGURATION_MANAGER], []);

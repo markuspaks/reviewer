@@ -90,8 +90,8 @@ Configuration page (there is always at least one configuration manager).
 
 | Role | May | In the UI | Through MCP |
 |---|---|---|---|
-| `developer` | See the tickets that aren't in review; develop tickets and self-review the changes; read open pull requests, diffs and comments | Develop page; own account; review pages read-only (with a Bitbucket token) | `develop_ticket`, `self_review`, `get_pull_request*` |
-| `reviewer` | Review tickets: the list, open pull requests, earlier review comments, unsent comments, sending them, approving, editing pending comments, resolving threads; read the files for agents | Pull request list, review pages, Files page read-only | `review_ticket`, `get_pull_request*`, `get_previous_comments`, `*_review_comment`, `resolve_comment_thread`, `list_agent_files` |
+| `developer` | See the tickets that aren't in review; develop tickets and self-review the changes; read open pull requests, diffs and comments; comment on tickets in Jira | Develop page; own account; review pages read-only (with a Bitbucket token) | `develop_ticket`, `self_review`, `get_pull_request*`, `add_ticket_comment` |
+| `reviewer` | Review tickets: the list, open pull requests, earlier review comments, unsent comments, sending them, approving, editing pending comments, resolving threads; comment on tickets in Jira; read the files for agents | Pull request list, review pages, Files page read-only | `review_ticket`, `get_pull_request*`, `get_previous_comments`, `*_review_comment`, `resolve_comment_thread`, `add_ticket_comment`, `list_agent_files` |
 | `code-rules-manager` | Read the files for agents and earlier review comments; add, change and delete *code* files | Files page | `list_agent_files`, `get_previous_comments`, `save_agent_file` for *code* files |
 | `review-rules-manager` | Read the files for agents and earlier review comments; add, change and delete *review* files | Files page | `list_agent_files`, `get_previous_comments`, `save_agent_file` for *review* files |
 | `configuration-manager` | Change the configuration (assignee source, Jira sites), member logins and their roles; send notification emails | Configuration page | nothing |

@@ -11,11 +11,13 @@ return [
             Permission::TICKETS_LIST,
             Permission::TICKETS_DEVELOP,
             Permission::TICKETS_SELF_REVIEW,
+            Permission::TICKETS_COMMENT,
             Permission::PULL_REQUESTS_VIEW,
         ],
 
         Role::REVIEWER => [
             Permission::TICKETS_REVIEW,
+            Permission::TICKETS_COMMENT,
             Permission::PULL_REQUESTS_LIST,
             Permission::PULL_REQUESTS_VIEW,
             Permission::PULL_REQUESTS_HISTORY,

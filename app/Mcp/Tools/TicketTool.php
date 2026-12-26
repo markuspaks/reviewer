@@ -109,7 +109,7 @@ abstract class TicketTool extends Tool
      */
     protected function ticket(string $key, array $workspaces): string
     {
-        $sites = $this->linkedSite !== null ? [$this->linkedSite] : array_values(array_unique(array_filter([...array_map(fn($w) => $this->jira->siteUrl($w), $workspaces), ...$this->jira->siteUrls()])));
+        $sites = $this->sites($workspaces);
 
         if (!$this->jira->isConfigured()) {
             return "# Ticket $key\n\n" . $this->localSummary($key, $sites) . "\n\n(Jira isn't set up in Reviewer, so only the synced summary is shown.)";
@@ -246,6 +246,17 @@ abstract class TicketTool extends Tool
         return $issue
             ? "**{$issue->summary}**\n\n- assignee: " . ($issue->assignee['displayName'] ?? 'nobody')
             : 'Not synced yet.';
+    }
+
+    /**
+     * @param string[] $workspaces
+     * @return string[] the Jira sites to look for the ticket on, the most likely one first
+     */
+    protected function sites(array $workspaces): array
+    {
+        return $this->linkedSite !== null
+            ? [$this->linkedSite]
+            : array_values(array_unique(array_filter([...array_map(fn($w) => $this->jira->siteUrl($w), $workspaces), ...$this->jira->siteUrls()])));
     }
 
     /** @param string[] $workspaces */

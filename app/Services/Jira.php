@@ -159,6 +159,61 @@ class Jira
             return null;
         }
 
+        $issue = $response->throw()->json();
+        // Jira puts only the latest comments in the issue (up to its own limit); the rest are read page by page.
+        $comment = $issue['fields']['comment'] ?? [];
+        if (($comment['total'] ?? 0) > count($comment['comments'] ?? [])) {
+            $issue['fields']['comment']['comments'] = $this->fetchComments($issueKey, $siteUrl);
+        }
+
+        return $issue;
+    }
+
+    /**
+     * Every comment of the issue, oldest first, read 100 at a time.
+     *
+     * @throws \Illuminate\Http\Client\RequestException
+     */
+    protected function fetchComments(string $issueKey, ?string $siteUrl): array
+    {
+        $comments = [];
+        do {
+            $response = $this->client(Http::createPendingRequest(), $siteUrl)
+                ->timeout(30)
+                ->get('/rest/api/3/issue/' . rawurlencode($issueKey) . '/comment', [
+                    'startAt' => count($comments),
+                    'maxResults' => 100,
+                    'orderBy' => 'created',
+                ])
+                ->throw();
+            $page = $response->json('comments') ?? [];
+            $comments = [...$comments, ...$page];
+        } while ($page !== [] && count($comments) < (int) $response->json('total'));
+
+        return $comments;
+    }
+
+    /**
+     * Adds a comment to the issue, as the Jira account of Reviewer. In a service project an internal comment is hidden
+     * from the customer and a public one is shown to them; other projects have no such difference.
+     *
+     * @param array $body the comment in Atlassian Document Format
+     * @return array|null the comment (id, ...), or null when the issue doesn't exist or isn't visible
+     * @throws \Illuminate\Http\Client\RequestException for other failures
+     */
+    public function addComment(string $issueKey, array $body, bool $internal, ?string $siteUrl = null): ?array
+    {
+        $response = $this->client(Http::createPendingRequest(), $siteUrl)
+            ->timeout(30)
+            ->post('/rest/api/3/issue/' . rawurlencode($issueKey) . '/comment', [
+                'body' => $body,
+                'properties' => [['key' => 'sd.public.comment', 'value' => ['internal' => $internal]]],
+            ]);
+
+        if ($response->notFound()) {
+            return null;
+        }
+
         return $response->throw()->json();
     }
 

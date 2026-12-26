@@ -170,6 +170,34 @@ class McpTicketWorkflowsTest extends TestCase
         ], $content);
     }
 
+    public function test_a_ticket_with_more_comments_than_jira_puts_in_the_issue_gives_all_of_them(): void
+    {
+        config(['services.jira' => ['url' => 'https://jira.example.com', 'email' => 'bot@example.com', 'api_token' => 'token']]);
+        $comment = fn(string $text) => [
+            'author' => ['displayName' => 'Ann'],
+            'created' => '2026-12-01T10:00:00.000+0000',
+            'body' => ['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $text]]]]],
+        ];
+        Http::fake([
+            'jira.example.com/rest/api/3/issue/ABC-123/comment?startAt=0&*' => Http::response([
+                'startAt' => 0, 'maxResults' => 2, 'total' => 3, 'comments' => [$comment('OLDEST COMMENT'), $comment('MIDDLE COMMENT')],
+            ]),
+            'jira.example.com/rest/api/3/issue/ABC-123/comment?startAt=2&*' => Http::response([
+                'startAt' => 2, 'maxResults' => 2, 'total' => 3, 'comments' => [$comment('LATEST COMMENT')],
+            ]),
+            'jira.example.com/rest/api/3/issue/ABC-123?*' => Http::response(['fields' => [
+                'summary' => 'Sending fails',
+                'comment' => ['startAt' => 0, 'maxResults' => 1, 'total' => 3, 'comments' => [$comment('LATEST COMMENT')]],
+            ]]),
+        ]);
+
+        ReviewerServer::actingAs($this->user())
+            ->tool(ReviewTicket::class, ['ticket' => 'ABC-123'])
+            ->assertOk()
+            ->assertSee(['## Ticket comments (3)', 'OLDEST COMMENT', 'MIDDLE COMMENT', 'LATEST COMMENT']);
+        Http::assertSentCount(3);
+    }
+
     public function test_a_ticket_link_gives_that_sites_ticket_when_two_sites_have_the_same_number(): void
     {
         config(['services.jira' => ['url' => 'https://acme.example.com', 'email' => 'bot@example.com', 'api_token' => 'token']]);

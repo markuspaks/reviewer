@@ -30,8 +30,8 @@ final class Role
     ];
 
     public const DESCRIPTIONS = [
-        self::DEVELOPER => 'Sees the tickets to develop, develops them with an agent (develop_ticket, self_review) and reads pull requests, their diffs and comments. No pull request list, no commenting.',
-        self::REVIEWER => 'Reviews pull requests, here and through MCP: the list, unsent comments, sending them, approving, resolving threads; reads the files for agents.',
+        self::DEVELOPER => 'Sees the tickets to develop, develops them with an agent (develop_ticket, self_review) and reads pull requests, their diffs and comments; comments on tickets in Jira (add_ticket_comment). No pull request list, no review comments.',
+        self::REVIEWER => 'Reviews pull requests, here and through MCP: the list, unsent comments, sending them, approving, resolving threads; comments on tickets in Jira (add_ticket_comment); reads the files for agents.',
         self::CODE_RULES_MANAGER => 'Reads the files for agents and earlier review comments; adds, changes and deletes the code files, on the Files page and with save_agent_file.',
         self::REVIEW_RULES_MANAGER => 'Reads the files for agents and earlier review comments; adds, changes and deletes the review files, on the Files page and with save_agent_file.',
         self::CONFIGURATION_MANAGER => 'Changes the configuration (assignee source, Jira sites), member logins and roles, and sends the notification emails.',

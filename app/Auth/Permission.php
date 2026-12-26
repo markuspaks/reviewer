@@ -20,6 +20,8 @@ final class Permission
     public const TICKETS_SELF_REVIEW = 'tickets.self-review';
     /** Starting a review of a ticket's pull requests with an agent: review_ticket. */
     public const TICKETS_REVIEW = 'tickets.review';
+    /** Commenting on a ticket in Jira, as Reviewer's Jira account: add_ticket_comment. */
+    public const TICKETS_COMMENT = 'tickets.comment';
     public const PULL_REQUESTS_LIST = 'pull-requests.list';
     /** Reading an open pull request, its diff and comments: the review page and the get_pull_request* tools. */
     public const PULL_REQUESTS_VIEW = 'pull-requests.view';
@@ -55,6 +57,7 @@ final class Permission
         self::TICKETS_DEVELOP,
         self::TICKETS_SELF_REVIEW,
         self::TICKETS_REVIEW,
+        self::TICKETS_COMMENT,
         self::PULL_REQUESTS_VIEW,
         self::PULL_REQUESTS_HISTORY,
         self::COMMENTS_DRAFT,

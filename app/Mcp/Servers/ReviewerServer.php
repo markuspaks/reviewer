@@ -3,6 +3,7 @@
 namespace App\Mcp\Servers;
 
 use App\Mcp\Tools\AddReviewComment;
+use App\Mcp\Tools\AddTicketComment;
 use App\Mcp\Tools\DeleteReviewComments;
 use App\Mcp\Tools\DevelopTicket;
 use App\Mcp\Tools\EditReviewComment;
@@ -31,6 +32,7 @@ use Laravel\Mcp\Server\Attributes\Version;
       until a round finds nothing, then push and open the pull requests.
     Follow the procedure the answer gives. Repository rules apply only to their repository. For a pull request without a
     ticket, start with get_pull_request. Always pass your model name and reasoning effort where a tool asks for them.
+    To comment on the ticket itself in Jira, when asked to, use add_ticket_comment: it is posted at once, internal or public.
     To learn what the team's reviewers ask for, read get_previous_comments for a repository (pass the changed files as paths).
     When asked, turn recurring feedback into rules with save_agent_file (global, or for one repository), with a kind: "code"
     says what correct code looks like (developers follow it, reviewers check against it), "review" says how to review.
@@ -52,6 +54,7 @@ class ReviewerServer extends Server
         EditReviewComment::class,
         DeleteReviewComments::class,
         ResolveCommentThread::class,
+        AddTicketComment::class,
         ListAgentFiles::class,
         SaveAgentFile::class,
     ];
