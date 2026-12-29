@@ -359,6 +359,48 @@ class Jira
     }
 
     /**
+     * Atlassian account IDs (shared by Jira and Bitbucket) of the people with this email, over every site. Jira finds
+     * a user by their full email also when it hides the address, so a single person found without one counts too.
+     *
+     * @return string[] empty when nobody is found, or Jira doesn't let the login search users
+     */
+    public function findAccountIdsByEmail(string $email): array
+    {
+        if (!$this->isConfigured()) {
+            return [];
+        }
+
+        $accountIds = [];
+        foreach ($this->siteUrls() as $siteUrl) {
+            try {
+                $response = $this->client(Http::createPendingRequest(), $siteUrl)
+                    ->timeout(10)
+                    ->get('/rest/api/3/user/search', ['query' => $email, 'maxResults' => 50]);
+            } catch (ConnectionException $e) {
+                Log::warning("Could not search the users of $siteUrl: " . $e->getMessage());
+                continue;
+            }
+
+            if (!$response->successful()) {
+                Log::warning("Could not search the users of $siteUrl: HTTP " . $response->status());
+                continue;
+            }
+
+            $people = array_values(array_filter(
+                $response->json() ?? [],
+                fn($user) => is_array($user) && ($user['accountType'] ?? 'atlassian') === 'atlassian' && !empty($user['accountId']),
+            ));
+            $withEmail = array_filter($people, fn(array $user) => strcasecmp($user['emailAddress'] ?? '', $email) === 0);
+            $hidden = array_filter($people, fn(array $user) => empty($user['emailAddress']));
+            $found = $withEmail ?: (count($hidden) === 1 ? $hidden : []);
+
+            array_push($accountIds, ...array_column($found, 'accountId'));
+        }
+
+        return array_values(array_unique($accountIds));
+    }
+
+    /**
      * Every issue of the site's synced projects that isn't done, 100 per request.
      *
      * @return array<string, array>|null fields per issue key; null when the site can't be read

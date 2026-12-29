@@ -67,11 +67,17 @@ php artisan reviewer:sync --full
 
 ## Users and roles
 
-There's no sign-up page; create logins on the command line. The email is what they log in with; `--member` is their
-Bitbucket nickname or display name (as synced).
+There's no sign-up page; create logins on the command line. The email is what they log in with. A new login is linked
+to a Bitbucket member: the one whose Atlassian account Jira finds by that email, or else `--member`, their Bitbucket
+nickname or display name (as synced). Jira finds only the people that `JIRA_EMAIL` may search for, so pass `--member`
+when it doesn't.
 
 ```bash
-# Ask for the password interactively (or pick the member from a list when --member is left out)
+# Find the member by the email in Jira and ask for the password interactively (when Jira doesn't find them, pick the
+# member from a list)
+php artisan reviewer:user jane@example.com
+
+# Name the member yourself
 php artisan reviewer:user jane@example.com --member=jane
 
 # Generate a password and print it

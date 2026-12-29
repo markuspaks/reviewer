@@ -6,7 +6,9 @@ use App\Auth\Role;
 use App\Auth\Roles;
 use App\Models\BitbucketUser;
 use App\Models\User;
+use App\Services\Jira;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Support\Facades\Validator;
@@ -19,7 +21,7 @@ class ManageUser extends Command
 {
     protected $signature = 'reviewer:user
         {email : Login email}
-        {--member= : Bitbucket member (nickname or display name), when the user does not exist yet}
+        {--member= : Bitbucket member (nickname or display name), when the user does not exist yet and Jira does not find them by the email}
         {--generate : Generate a password and print it, instead of asking for one}
         {--role=* : Roles to give (replacing the current ones): developer, reviewer, code-rules-manager, review-rules-manager, configuration-manager. The first login gets every role, later new ones are reviewers}
         {--keep-password : Change only the roles}';
@@ -104,6 +106,8 @@ class ManageUser extends Command
                 $this->error("No Bitbucket member \"$wanted\". Members: " . $members->map($label)->join(', '));
                 return null;
             }
+        } elseif (($member = $this->memberByEmail($email, $members)) !== null) {
+            $this->line("Found {$label($member)} by the email in Jira.");
         } elseif ($this->input->isInteractive()) {
             $choice = $this->choice("$email is new. Which Bitbucket member is it?", $members->map($label)->values()->all());
             $member = $members->first(fn(BitbucketUser $member) => $label($member) === $choice);
@@ -128,6 +132,19 @@ class ManageUser extends Command
         $user->email = $email;
 
         return $user;
+    }
+
+    /**
+     * The member whose Atlassian account Jira finds by the email; null unless it is exactly one.
+     *
+     * @param Collection<int, BitbucketUser> $members
+     */
+    protected function memberByEmail(string $email, Collection $members): ?BitbucketUser
+    {
+        $accountIds = app(Jira::class)->findAccountIdsByEmail($email);
+        $found = $members->filter(fn(BitbucketUser $member) => $member->account_id !== null && in_array($member->account_id, $accountIds, true));
+
+        return $found->count() === 1 ? $found->first() : null;
     }
 
     protected function askPassword(): ?string
