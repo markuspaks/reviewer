@@ -35,7 +35,7 @@ class ReviewsPageTest extends TestCase
         $this->pullRequest('acme/api', 3, 'ABC-3');
         $this->pullRequest('acme/api', 4, 'No ticket');
 
-        $response = $this->actingAs($this->user([Role::REVIEWER]))->get('/')->assertOk()
+        $response = $this->actingAs($this->withAccess($this->user([Role::REVIEWER]), ['acme'], ['https://acme.atlassian.net' => ['ABC']]))->get('/')->assertOk()
             ->assertSee('Summary of ABC-2')->assertSee('https://acme.atlassian.net/browse/ABC-1');
 
         $this->assertSame(['ABC-1' => 2, 'ABC-2' => 0], $this->listed($response));
@@ -44,14 +44,14 @@ class ReviewsPageTest extends TestCase
     public function test_the_reviewer_filter_includes_tickets_without_pull_requests(): void
     {
         config(['services.jira.url' => 'https://acme.atlassian.net']);
-        BitbucketUser::create(['uuid' => '{jane}', 'account_id' => 'acc:jane', 'nickname' => 'jane',
+        BitbucketUser::create(['uuid' => '{jane}', 'account_id' => 'acc:jane', 'nickname' => 'jane', 'workspaces' => ['acme'],
             'data' => ['uuid' => '{jane}', 'account_id' => 'acc:jane', 'nickname' => 'jane', 'links' => ['avatar' => ['href' => '']]]]);
         $this->issue('ABC-1', 'In Review', 'acc:jane');
         $this->issue('ABC-2', 'In Review', 'acc:jane');
         $this->issue('ABC-3', 'In Review', 'acc:john');
         $this->pullRequest('acme/api', 1, 'ABC-1');
 
-        $response = $this->actingAs($this->user([Role::REVIEWER]))->get('/?reviewer={jane}')->assertOk()
+        $response = $this->actingAs($this->withAccess($this->user([Role::REVIEWER]), ['acme'], ['https://acme.atlassian.net' => ['ABC']]))->get('/?reviewer={jane}')->assertOk()
             ->assertSee('jane: 2 tickets, 1 pull request');
 
         $this->assertSame(['ABC-1' => 1, 'ABC-2' => 0], $this->listed($response));
@@ -67,7 +67,7 @@ class ReviewsPageTest extends TestCase
         $this->pullRequest('acme/ui', 2, 'ABC-1');
         $this->pullRequest('acme/ui', 3, 'ABC-2');
 
-        $response = $this->actingAs($this->user([Role::REVIEWER]))->get('/?repository=acme/api')->assertOk();
+        $response = $this->actingAs($this->withAccess($this->user([Role::REVIEWER]), ['acme'], ['https://acme.atlassian.net' => ['ABC']]))->get('/?repository=acme/api')->assertOk();
 
         $this->assertSame(['ABC-1' => 1], $this->listed($response));
         $this->assertSame(['tickets' => 2, 'pull_requests' => 2], $response->viewData('repositories')['acme/ui']);
@@ -82,7 +82,7 @@ class ReviewsPageTest extends TestCase
         $this->pullRequest('acme/api', 1, 'ABC-1');
         $this->pullRequest('acme/ui', 2, 'XYZ-1');
 
-        $response = $this->actingAs($this->user([Role::REVIEWER]))->get('/?project=acme.atlassian.net/ABC')->assertOk()
+        $response = $this->actingAs($this->withAccess($this->user([Role::REVIEWER]), ['acme'], ['https://acme.atlassian.net' => ['ABC', 'XYZ']]))->get('/?project=acme.atlassian.net/ABC')->assertOk()
             ->assertSee('ABC 2 (1)')->assertSee('XYZ 1 (1)');
 
         $this->assertSame(['ABC-1' => 1, 'ABC-2' => 0], $this->listed($response));
@@ -91,12 +91,12 @@ class ReviewsPageTest extends TestCase
 
     public function test_projects_without_tickets_of_the_selected_reviewers_are_listed_last(): void
     {
-        BitbucketUser::create(['uuid' => '{jane}', 'account_id' => 'acc:jane', 'nickname' => 'jane',
+        BitbucketUser::create(['uuid' => '{jane}', 'account_id' => 'acc:jane', 'nickname' => 'jane', 'workspaces' => ['acme'],
             'data' => ['uuid' => '{jane}', 'account_id' => 'acc:jane', 'nickname' => 'jane', 'links' => ['avatar' => ['href' => '']]]]);
         $this->issue('ABC-1', 'In Review', 'acc:john');
         $this->issue('XYZ-1', 'In Review', 'acc:jane');
 
-        $this->actingAs($this->user([Role::REVIEWER]))->get('/?reviewer={jane}')->assertOk()
+        $this->actingAs($this->withAccess($this->user([Role::REVIEWER]), ['acme'], ['https://acme.atlassian.net' => ['ABC', 'XYZ']]))->get('/?reviewer={jane}')->assertOk()
             ->assertSeeInOrder(['XYZ 1 (0)', 'ABC 0 (0)']);
     }
 
@@ -110,7 +110,7 @@ class ReviewsPageTest extends TestCase
         $this->pullRequest('acme/ui', 2, 'ABC-1');
         $this->pullRequest('other/app', 3, 'ABC-1');
 
-        $groups = $this->actingAs($this->user([Role::REVIEWER]))->get('/')->assertOk()->viewData('groups');
+        $groups = $this->actingAs($this->withAccess($this->user([Role::REVIEWER]), ['acme', 'other'], ['https://acme.atlassian.net' => ['ABC'], 'https://other.atlassian.net' => ['ABC']]))->get('/')->assertOk()->viewData('groups');
 
         $counts = [];
         foreach ($groups as $group) {

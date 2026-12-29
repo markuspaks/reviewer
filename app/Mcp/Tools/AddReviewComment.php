@@ -42,6 +42,9 @@ class AddReviewComment extends Tool
             'side' => ['nullable', 'in:new,old'],
             'parent_id' => ['nullable', 'integer', 'min:1'],
         ], self::authorMessages());
+        if ($denied = $this->deniedRepository($request, $data['repository'])) {
+            return $denied;
+        }
         $id = (int) $data['pull_request_id'];
         $snapshot = ReviewContext::findPullRequest($data['repository'], $id);
         if ($snapshot === null) {

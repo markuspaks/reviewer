@@ -44,6 +44,9 @@ class DevelopTicket extends TicketTool
 
         $snapshots = $this->snapshots($key);
         $repositories = array_values($data['repositories'] ?? []);
+        if ($denied = $this->deniedRepository($request, ...$repositories)) {
+            return $denied;
+        }
         $fromPullRequests = $repositories === [];
         if ($fromPullRequests) {
             $repositories = self::repositoriesOf($snapshots);

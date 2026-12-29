@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Auth\Access;
 use App\Mcp\FileResponse;
 use App\Mcp\ReviewContext;
 use App\Models\AgentFile;
@@ -33,6 +34,12 @@ abstract class TicketTool extends Tool
 
     /** The Jira site of the link the ticket was given as, set by issueKey(); null when only its number was given. */
     protected ?string $linkedSite = null;
+
+    /** What the user has access to, set by issueKey(). */
+    protected ?Access $access = null;
+
+    /** The Jira sites on which the user may browse the ticket's project, set by issueKey(); null when Jira isn't set up. */
+    protected ?array $allowedSites = null;
 
     public function __construct(protected Jira $jira)
     {
@@ -78,7 +85,22 @@ abstract class TicketTool extends Tool
         // Without the site, whose name can look like a key (team-1.atlassian.net).
         $key = Jira::findIssueKey(strtoupper($this->linkedSite !== null ? str_ireplace($this->linkedSite, '', $ticket) : $ticket));
 
-        return $key ?? Response::error('No ticket number found in "' . $request->get('ticket') . '". Use a Jira key such as ABC-123.');
+        if ($key === null) {
+            return Response::error('No ticket number found in "' . $request->get('ticket') . '". Use a Jira key such as ABC-123.');
+        }
+
+        // The ticket is given only from the sites where the user's Atlassian account may browse its project.
+        $this->access = $request->user()->access();
+        $this->allowedSites = null;
+        if ($this->jira->isConfigured()) {
+            $sites = $this->linkedSite !== null ? [$this->linkedSite] : $this->jira->siteUrls();
+            $this->allowedSites = array_values(array_filter($sites, fn(string $site) => $this->access->canSeeTicket($site, $key)));
+            if ($this->allowedSites === []) {
+                return Response::error($this->access->ticketRefusal($key, $sites));
+            }
+        }
+
+        return $key;
     }
 
     /** @return Collection<int, PullRequestSnapshot> the ticket's open pull requests */
@@ -87,6 +109,8 @@ abstract class TicketTool extends Tool
         return PullRequestSnapshot::where('jira_issue_key', $key)->orderBy('repository')->orderBy('pull_request_id')->get()
             ->filter(fn(PullRequestSnapshot $s) => $this->linkedSite === null
                 || $this->jira->siteUrl(explode('/', $s->repository, 2)[0]) === $this->linkedSite)
+            // Only the pull requests of the workspaces the user is a member of.
+            ->filter(fn(PullRequestSnapshot $s) => $this->access === null || $this->access->canSeeRepository($s->repository))
             ->values();
     }
 
@@ -254,9 +278,11 @@ abstract class TicketTool extends Tool
      */
     protected function sites(array $workspaces): array
     {
-        return $this->linkedSite !== null
+        $sites = $this->linkedSite !== null
             ? [$this->linkedSite]
             : array_values(array_unique(array_filter([...array_map(fn($w) => $this->jira->siteUrl($w), $workspaces), ...$this->jira->siteUrls()])));
+
+        return $this->allowedSites === null ? $sites : array_values(array_intersect($sites, $this->allowedSites));
     }
 
     /** @param string[] $workspaces */

@@ -84,7 +84,10 @@ class PullRequestReviewController extends Controller
             'lastPipeline' => $snapshot?->last_pipeline,
             'issueKey' => $issueKey,
             'issueUrl' => $issueKey ? $jira->getIssueUrl($issueKey, $workspace) : null,
-            'issueSummary' => $issueKey ? $jira->getIssueSummary($issueKey, $workspace) : null,
+            // The summary only when the user may browse the ticket's Jira project.
+            'issueSummary' => $issueKey && $request->user()->access()->canSeeTicket((string) $jira->siteUrl($workspace), $issueKey)
+                ? $jira->getIssueSummary($issueKey, $workspace)
+                : null,
             'currentUserUuid' => $this->currentUserUuid(),
         ]);
     }

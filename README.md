@@ -102,10 +102,41 @@ Configuration page (there is always at least one configuration manager).
 | `review-rules-manager` | Read the files for agents and earlier review comments; add, change and delete *review* files | Files page | `list_agent_files`, `get_previous_comments`, `save_agent_file` for *review* files |
 | `configuration-manager` | Change the configuration (assignee source, Jira sites), member logins and their roles; send notification emails | Configuration page | nothing |
 
+Roles say what a user may do; to which workspaces and projects comes from their Atlassian account, see
+[What a user sees](#what-a-user-sees).
+
 Each action has one permission (`app/Auth/Permission.php`), the same in the UI and through MCP: reading a diff on the
 review page and with `get_pull_request_diff` is one action. Which role holds which is in `config/permissions.php`.
 An MCP token acts as its user: the agent is given only the tools whose permission the user has, and the tools refuse a
 call without it.
+
+## What a user sees
+
+A user sees here what their Atlassian account sees in Bitbucket and Jira, in the UI and through MCP alike:
+
+- **Bitbucket workspaces** they are a member of: pull requests, review pages, earlier review comments and the
+  repository files for agents of those workspaces. The rest is left out of the lists and refused when asked for
+  (the review page answers 403, an MCP tool with an error naming the workspace).
+- **Jira projects** they may browse (the *Browse projects* permission): tickets on the Reviews and Develop pages,
+  in the notification emails and in the ticket tools (`review_ticket`, `develop_ticket`, `self_review`,
+  `add_ticket_comment`). A ticket in review of a project they may not browse isn't listed, also when they are a member
+  of the workspace of its pull requests.
+
+Global files for agents are everyone's. The reviewer counters on the Reviews page show the members who share a
+workspace with the user. Each user finds their workspaces and projects under **What you see** on the Configuration
+page.
+
+The full sync (every `full_sync_minutes` of `config/reviewer.php`) reads the members of each workspace and who may
+browse each Jira project that has synced issues; a quick sync reads it for projects that are new. So a change in
+Bitbucket or Jira takes effect here within that time. Unknown means no: after upgrading to this, run
+`php artisan migrate` and `php artisan reviewer:sync --full`, since nobody sees a workspace or project before that.
+For a ticket of a project without synced issues, Jira is asked when an agent asks for the ticket.
+
+`JIRA_EMAIL` needs the *Browse users and groups* global permission in Jira for this (it has it by default). Without
+it nobody is given Jira tickets.
+
+It goes by workspace and project: a repository that only some members of a workspace may open in Bitbucket is listed
+for all of them here, though its review page still reads the diff with the user's own Bitbucket token.
 
 ## Reviews page
 

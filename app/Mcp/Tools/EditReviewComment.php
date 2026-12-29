@@ -34,6 +34,9 @@ class EditReviewComment extends Tool
             'draft_id' => ['required', 'integer', 'min:1'],
             'content' => ['required', 'string', 'max:32000'],
         ], AddReviewComment::authorMessages());
+        if ($denied = $this->deniedRepository($request, $data['repository'])) {
+            return $denied;
+        }
 
         [$workspace, $repository] = explode('/', $data['repository'], 2);
         $id = (int) $data['pull_request_id'];

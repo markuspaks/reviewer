@@ -36,6 +36,9 @@ class DeleteReviewComments extends Tool
         ], [
             'draft_ids.required' => 'Pass draft_ids: the numbers of the drafts to delete, from get_pull_request_comments.',
         ]);
+        if ($denied = $this->deniedRepository($request, $data['repository'])) {
+            return $denied;
+        }
 
         [$workspace, $repository] = explode('/', $data['repository'], 2);
         $id = (int) $data['pull_request_id'];

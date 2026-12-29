@@ -2,6 +2,26 @@
     $user = auth()->user();
     $scopes = \App\Http\Controllers\AccountController::TOKEN_SCOPES;
 @endphp
+<section class="box account-settings" id="access">
+    <h2 class="subtitle is-5">What you see</h2>
+    <p>
+        Reviewer shows you what your Atlassian account has access to: the Bitbucket workspaces you are a member of and
+        the Jira projects you may browse. It reads both every {{ config('reviewer.full_sync_minutes') }} minutes.
+    </p>
+    <p>
+        <strong>Workspaces:</strong>
+        {{ implode(', ', $user->access()->workspaces()) ?: 'none' }}
+    </p>
+    <p>
+        <strong>Jira projects:</strong>
+        @forelse($user->access()->projects() as $site => $prefixes)
+            {{ parse_url($site, PHP_URL_HOST) }}: {{ implode(', ', $prefixes) }}@if(!$loop->last); @endif
+        @empty
+            none
+        @endforelse
+    </p>
+</section>
+
 @can(\App\Auth\Permission::BITBUCKET_TOKEN)
 <section class="box account-settings" id="bitbucket">
     <h2 class="subtitle is-5">Your Bitbucket API token</h2>

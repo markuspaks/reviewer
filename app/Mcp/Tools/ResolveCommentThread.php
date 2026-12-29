@@ -40,6 +40,9 @@ class ResolveCommentThread extends Tool
             'comment_id' => ['required', 'integer', 'min:1'],
             'resolved' => ['nullable', 'boolean'],
         ]);
+        if ($denied = $this->deniedRepository($request, $data['repository'])) {
+            return $denied;
+        }
         $id = (int) $data['pull_request_id'];
         if (ReviewContext::findPullRequest($data['repository'], $id) === null) {
             return Response::error(PullRequestArguments::notFound($data['repository'], $id));

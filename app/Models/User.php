@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Auth\Access;
 use App\Auth\Permission;
 use App\Auth\Role;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -49,6 +50,16 @@ class User extends Authenticatable
             'password' => 'hashed',
             'bitbucket_api_token' => 'encrypted',
         ];
+    }
+
+    protected ?Access $access = null;
+
+    /**
+     * Which Bitbucket workspaces and Jira projects the user sees here.
+     */
+    public function access(): Access
+    {
+        return $this->access ??= new Access($this);
     }
 
     public function hasBitbucketToken(): bool

@@ -39,7 +39,7 @@ class McpTicketWorkflowsTest extends TestCase
         AgentFile::create(['repository' => 'acme/ui', 'name' => 'notes.md', 'kind' => 'code', 'content' => 'UI NOTE FOR EVERYONE']);
         AgentFile::create(['repository' => 'acme/other', 'name' => 'code-rules.md', 'kind' => 'code', 'content' => 'OTHER CODE RULE']);
 
-        ReviewerServer::actingAs($this->user())
+        ReviewerServer::actingAs($this->withAccess($this->user(), ['acme']))
             ->tool(DevelopTicket::class, ['ticket' => 'develop ABC-123 please', 'repositories' => ['acme/api', 'acme/ui']])
             ->assertOk()
             ->assertSee(['# Ticket ABC-123', 'You develop in: acme/api, acme/ui.', 'GLOBAL CODE RULE', 'API TEST RULE', 'UI NOTE FOR EVERYONE',
@@ -52,7 +52,7 @@ class McpTicketWorkflowsTest extends TestCase
         $this->pullRequest('acme/api', 7, 'ABC-123');
         AgentFile::create(['repository' => 'acme/api', 'name' => 'code-rules.md', 'kind' => 'code', 'content' => 'API CODE RULE']);
 
-        ReviewerServer::actingAs($this->user())
+        ReviewerServer::actingAs($this->withAccess($this->user(), ['acme']))
             ->tool(DevelopTicket::class, ['ticket' => 'ABC-123'])
             ->assertOk()
             ->assertSee(["Taken from the ticket's open pull requests: acme/api.", 'API CODE RULE', 'acme/api #7: ABC-123 Add the thing']);
@@ -62,7 +62,7 @@ class McpTicketWorkflowsTest extends TestCase
     {
         $this->pullRequest('acme/ui', 3, 'ABC-123');
 
-        ReviewerServer::actingAs($this->user())
+        ReviewerServer::actingAs($this->withAccess($this->user(), ['acme']))
             ->tool(DevelopTicket::class, ['ticket' => 'ABC-123', 'repositories' => ['acme/api']])
             ->assertOk()
             ->assertSee('The ticket also has open pull requests in acme/ui, which you did not pass');
@@ -80,7 +80,7 @@ class McpTicketWorkflowsTest extends TestCase
         AgentFile::create(['name' => 'review-rules.md', 'kind' => 'review', 'content' => 'GLOBAL REVIEW RULE']);
         AgentFile::create(['name' => 'code-rules.md', 'kind' => 'code', 'content' => 'GLOBAL CODE RULE']);
         AgentFile::create(['repository' => 'acme/ui', 'name' => 'review-ui.md', 'kind' => 'review', 'content' => 'UI REVIEW RULE']);
-        $server = ReviewerServer::actingAs($this->user());
+        $server = ReviewerServer::actingAs($this->withAccess($this->user(), ['acme']));
         $arguments = ['ticket' => 'ABC-123', 'repositories' => ['acme/api', 'acme/ui']];
 
         $server->tool(SelfReview::class, $arguments + ['round' => 1])
@@ -96,7 +96,7 @@ class McpTicketWorkflowsTest extends TestCase
 
     public function test_self_review_stops_after_the_last_round(): void
     {
-        $server = ReviewerServer::actingAs($this->user());
+        $server = ReviewerServer::actingAs($this->withAccess($this->user(), ['acme']));
         $arguments = ['ticket' => 'ABC-123', 'repositories' => ['acme/api']];
 
         $server->tool(SelfReview::class, $arguments + ['round' => 5])
@@ -122,7 +122,7 @@ class McpTicketWorkflowsTest extends TestCase
         AgentFile::create(['repository' => 'acme/api', 'name' => 'review-rules.md', 'kind' => 'review', 'content' => 'API REVIEW RULE']);
         AgentFile::create(['repository' => 'acme/ui', 'name' => 'review-rules.md', 'kind' => 'review', 'content' => 'UI REVIEW RULE']);
 
-        ReviewerServer::actingAs($this->user())
+        ReviewerServer::actingAs($this->withAccess($this->user(), ['acme']))
             ->tool(ReviewTicket::class, ['ticket' => 'https://jira.example.com/browse/ABC-123'])
             ->assertOk()
             ->assertSee(['# Ticket ABC-123', 'acme/api #7: ABC-123 Add the thing', 'GLOBAL CODE RULE', 'API REVIEW RULE', '## How to review', 'add_review_comment'])
@@ -153,7 +153,7 @@ class McpTicketWorkflowsTest extends TestCase
             'jira.example.com/rest/api/3/attachment/content/504' => Http::response('', 404),
         ]);
 
-        $response = ReviewerServer::actingAs($this->user())
+        $response = ReviewerServer::actingAs($this->withAccess($this->user(), ['acme'], ['https://jira.example.com' => ['ABC']]))
             ->tool(DevelopTicket::class, ['ticket' => 'ABC-123', 'repositories' => ['acme/api']]);
 
         $response->assertOk()->assertSee(['[attachment: error.png]', '- error.png (image/png, 2 KB)', '- dump.zip (application/zip, 4 KB)',
@@ -191,7 +191,7 @@ class McpTicketWorkflowsTest extends TestCase
             ]]),
         ]);
 
-        ReviewerServer::actingAs($this->user())
+        ReviewerServer::actingAs($this->withAccess($this->user(), ['acme'], ['https://jira.example.com' => ['ABC']]))
             ->tool(ReviewTicket::class, ['ticket' => 'ABC-123'])
             ->assertOk()
             ->assertSee(['## Ticket comments (3)', 'OLDEST COMMENT', 'MIDDLE COMMENT', 'LATEST COMMENT']);
@@ -208,7 +208,7 @@ class McpTicketWorkflowsTest extends TestCase
             'acme.example.com/*' => Http::response(['fields' => ['summary' => 'ACME TICKET']]),
             'other-1.example.com/*' => Http::response(['fields' => ['summary' => 'OTHER TICKET']]),
         ]);
-        $server = ReviewerServer::actingAs($this->user());
+        $server = ReviewerServer::actingAs($this->withAccess($this->user(), ['acme', 'other'], ['https://acme.example.com' => ['ABC'], 'https://other-1.example.com' => ['ABC']]));
 
         $server->tool(DevelopTicket::class, ['ticket' => 'https://other-1.example.com/browse/ABC-123'])
             ->assertOk()

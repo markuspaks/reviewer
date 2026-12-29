@@ -29,11 +29,13 @@ class ReviewController extends Controller
             return redirect()->to(Home::url($request->user()));
         }
 
-        $allGroups = $bitbucket->getTicketsInReview();
+        // Only what the user's Atlassian account has access to: their Jira projects, workspaces and fellow members.
+        $access = $request->user()->access();
+        $allGroups = $access->visibleGroups($bitbucket->getTicketsInReview());
 
         // The reviewer counters come first and count all tickets in review: the filters below count within the
         // selected reviewers.
-        $users = $bitbucket->getUsersWithTicketsInReview($bitbucket->getAllUsers());
+        $users = $bitbucket->getUsersWithTicketsInReview(array_filter($bitbucket->getAllUsers(), $access->sharesWorkspaceWith(...)), $allGroups);
         foreach ($users as $uuid => $user) {
             $users[$uuid]['pull_requests'] = self::countPullRequests($user['tickets']);
             $users[$uuid]['tickets'] = count($user['tickets']);

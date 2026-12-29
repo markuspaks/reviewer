@@ -3,6 +3,8 @@
 namespace Tests\Concerns;
 
 use App\Auth\Role;
+use App\Models\BitbucketUser;
+use App\Models\JiraProject;
 use App\Models\User;
 
 trait CreatesUsers
@@ -19,6 +21,32 @@ trait CreatesUsers
         $user->password = 'secret-password';
         $user->save();
         $user->syncRoles($roles);
+
+        return $user;
+    }
+
+    /**
+     * Makes the user a member of the workspaces who may browse the Jira projects, as the sync would have found them.
+     *
+     * @param string[] $workspaces workspace slugs
+     * @param array<string, string[]> $projects project prefixes per Jira site
+     */
+    protected function withAccess(User $user, array $workspaces, array $projects = []): User
+    {
+        $member = BitbucketUser::firstOrNew(['uuid' => '{' . $user->uuid . '}']);
+        $member->account_id ??= 'acc:' . $user->uuid;
+        $member->nickname ??= $user->name;
+        $member->data ??= ['uuid' => '{' . $user->uuid . '}', 'account_id' => $member->account_id, 'nickname' => $user->name, 'links' => ['avatar' => ['href' => '']]];
+        $member->workspaces = $workspaces;
+        $member->save();
+
+        foreach ($projects as $site => $prefixes) {
+            foreach ($prefixes as $prefix) {
+                $project = JiraProject::firstOrNew(['site' => $site, 'key' => $prefix]);
+                $project->account_ids = [...$project->account_ids ?? [], $member->account_id];
+                $project->save();
+            }
+        }
 
         return $user;
     }

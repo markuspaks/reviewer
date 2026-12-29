@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\TicketsInReview;
 use App\Models\BitbucketUser;
 use App\Models\JiraIssue;
+use App\Models\JiraProject;
 use App\Models\PullRequestSnapshot;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -21,6 +22,7 @@ class TicketsInReviewEmailTest extends TestCase
         Mail::fake();
         $jane = $this->member('jane@example.com', 'jane');
         $this->member('john@example.com', 'john');
+        JiraProject::create(['site' => 'https://acme.atlassian.net', 'key' => 'ABC', 'account_ids' => ['acc:jane', 'acc:john']]);
         $this->issue('ABC-1', 'In Review', 'acc:jane', 'Fix [login] | logout');
         $this->issue('ABC-2', 'In Review', 'acc:jane', 'No pull request yet');
         $this->issue('ABC-3', 'In Progress', 'acc:jane', 'Still in progress');
@@ -63,7 +65,7 @@ class TicketsInReviewEmailTest extends TestCase
     private function member(string $email, string $name)
     {
         $user = $this->user(email: $email, name: $name);
-        BitbucketUser::create(['uuid' => '{' . $user->uuid . '}', 'account_id' => "acc:$name", 'nickname' => $name,
+        BitbucketUser::create(['uuid' => '{' . $user->uuid . '}', 'account_id' => "acc:$name", 'nickname' => $name, 'workspaces' => ['acme'],
             'data' => ['uuid' => '{' . $user->uuid . '}', 'account_id' => "acc:$name", 'nickname' => $name, 'links' => ['avatar' => ['href' => '']]]]);
 
         return $user;

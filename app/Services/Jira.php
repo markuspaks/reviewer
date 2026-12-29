@@ -401,6 +401,64 @@ class Jira
     }
 
     /**
+     * Atlassian account IDs of everyone with the Browse projects permission in the project; null when Jira can't be
+     * read or doesn't let the login search users.
+     *
+     * @return string[]|null
+     */
+    public function fetchProjectBrowsers(string $siteUrl, string $project): ?array
+    {
+        $accountIds = [];
+        $startAt = 0;
+        // Until an empty page: Jira may return fewer users than asked for before the last one.
+        do {
+            $users = $this->usersWithBrowsePermission($siteUrl, $project, ['query' => '', 'startAt' => $startAt, 'maxResults' => 100]);
+            if ($users === null) {
+                return null;
+            }
+            array_push($accountIds, ...array_column($users, 'accountId'));
+            $startAt += 100;
+        } while ($users !== []);
+
+        return array_values(array_unique($accountIds));
+    }
+
+    /**
+     * Whether the person may browse the project, asked from Jira now; null when Jira can't be read.
+     */
+    public function canBrowseProject(string $siteUrl, string $project, string $accountId): ?bool
+    {
+        $users = $this->usersWithBrowsePermission($siteUrl, $project, ['accountId' => $accountId]);
+
+        return $users === null ? null : in_array($accountId, array_column($users, 'accountId'), true);
+    }
+
+    /**
+     * @return array[]|null Jira users; none when the site has no such project
+     */
+    protected function usersWithBrowsePermission(string $siteUrl, string $project, array $query): ?array
+    {
+        try {
+            $response = $this->client(Http::createPendingRequest(), $siteUrl)
+                ->timeout(10)
+                ->get('/rest/api/3/user/permission/search', $query + ['permissions' => 'BROWSE_PROJECTS', 'projectKey' => $project]);
+        } catch (ConnectionException $e) {
+            Log::warning("Could not read who may browse $project on $siteUrl: " . $e->getMessage());
+            return null;
+        }
+
+        if ($response->status() === 404) {
+            return [];
+        }
+        if (!$response->successful()) {
+            Log::warning("Could not read who may browse $project on $siteUrl: HTTP " . $response->status());
+            return null;
+        }
+
+        return array_values(array_filter($response->json() ?? [], is_array(...)));
+    }
+
+    /**
      * Every issue of the site's synced projects that isn't done, 100 per request.
      *
      * @return array<string, array>|null fields per issue key; null when the site can't be read

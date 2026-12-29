@@ -54,6 +54,9 @@ class SaveAgentFile extends Tool
             'effort.required' => 'Pass your reasoning effort, e.g. "high" ("unknown" if you don\'t know).',
         ]);
         $repository = $data['repository'] ?? null;
+        if ($repository !== null && ($denied = $this->deniedRepository($request, $repository))) {
+            return $denied;
+        }
         $name = trim($data['name']);
         $mode = $data['mode'] ?? 'create';
         $updatedBy = trim($data['model']) . ' (' . trim(preg_replace('/\s*effort$/i', '', trim($data['effort']))) . ' effort)';

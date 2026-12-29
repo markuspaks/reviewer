@@ -39,7 +39,10 @@ class ListAgentFiles extends Tool
         $repository = $data['repository'] ?? null;
 
         if ($repository === null) {
-            $files = AgentFile::orderByRaw('repository is not null')->orderBy('repository')->orderBy('name')->get();
+            // Global files and those of the workspaces the user is a member of.
+            $access = $request->user()->access();
+            $files = AgentFile::orderByRaw('repository is not null')->orderBy('repository')->orderBy('name')->get()
+                ->filter(fn(AgentFile $f) => $f->isGlobal() || $access->canSeeRepository($f->repository));
             if ($files->isEmpty()) {
                 return Response::text('There are no files for agents yet.');
             }
@@ -47,6 +50,10 @@ class ListAgentFiles extends Tool
                 . ($f->isGlobal() ? 'global' : "repository {$f->repository}") . ", kind {$f->kind}, " . Number::fileSize(strlen($f->content))
                 . ', updated ' . $f->updated_at->toDateString() . ($f->updated_by ? " by {$f->updated_by}" : ''))->implode("\n")
                 . "\n\nPass a repository to read the files for it.");
+        }
+
+        if ($denied = $this->deniedRepository($request, $repository)) {
+            return $denied;
         }
 
         $files = AgentFile::where(fn($q) => $q->whereNull('repository')->orWhere('repository', $repository))

@@ -31,7 +31,7 @@ class McpTicketCommentTest extends TestCase
         config(['services.jira' => ['url' => 'https://jira.example.com', 'email' => 'bot@example.com', 'api_token' => 'token']]);
         Http::fake(['jira.example.com/rest/api/3/issue/ABC-123/comment' => Http::response(['id' => '10042'], 201)]);
 
-        ReviewerServer::actingAs($this->user())
+        ReviewerServer::actingAs($this->withAccess($this->user(), [], ['https://jira.example.com' => ['ABC']]))
             ->tool(AddTicketComment::class, ['ticket' => 'ABC-123', 'content' => "Fixed in **v2**.\n\n- see `Mailer`", 'visibility' => 'internal', 'model' => 'Claude Opus 5.5', 'effort' => 'high'])
             ->assertOk()
             ->assertSee('Added the internal comment to ABC-123, by Jane, with Claude Opus 5.5 (high effort): https://jira.example.com/browse/ABC-123?focusedCommentId=10042');
@@ -58,7 +58,7 @@ class McpTicketCommentTest extends TestCase
         config(['services.jira' => ['url' => 'https://jira.example.com', 'email' => 'bot@example.com', 'api_token' => 'token']]);
         Http::fake(['jira.example.com/rest/api/3/issue/ABC-123/comment' => Http::response(['id' => '10043'], 201)]);
 
-        ReviewerServer::actingAs($this->user())
+        ReviewerServer::actingAs($this->withAccess($this->user(), [], ['https://jira.example.com' => ['ABC']]))
             ->tool(AddTicketComment::class, ['ticket' => 'ABC-123', 'content' => 'The fix is released.', 'visibility' => 'public', 'model' => 'M', 'effort' => 'low'])
             ->assertOk()
             ->assertSee('Added the public comment to ABC-123');
@@ -83,7 +83,7 @@ class McpTicketCommentTest extends TestCase
         Setting::setValue(Jira::SITES, json_encode(['other' => 'https://other-1.example.com']));
         Http::fake(['other-1.example.com/*' => Http::response(['id' => '7'], 201)]);
 
-        ReviewerServer::actingAs($this->user())
+        ReviewerServer::actingAs($this->withAccess($this->user(), [], ['https://other-1.example.com' => ['ABC']]))
             ->tool(AddTicketComment::class, ['ticket' => 'https://other-1.example.com/browse/ABC-123', 'content' => 'Hello', 'visibility' => 'internal', 'model' => 'M', 'effort' => 'low'])
             ->assertOk()
             ->assertSee('https://other-1.example.com/browse/ABC-123?focusedCommentId=7');
@@ -97,7 +97,7 @@ class McpTicketCommentTest extends TestCase
             'jira.example.com/rest/api/3/issue/ABC-404/comment' => Http::response([], 404),
             'jira.example.com/rest/api/3/issue/ABC-400/comment' => Http::response(['errorMessages' => ['Comment body is not valid!']], 400),
         ]);
-        $server = ReviewerServer::actingAs($this->user());
+        $server = ReviewerServer::actingAs($this->withAccess($this->user(), [], ['https://jira.example.com' => ['ABC']]));
 
         $server->tool(AddTicketComment::class, ['ticket' => 'ABC-404', 'content' => 'Hello', 'visibility' => 'internal', 'model' => 'M', 'effort' => 'low'])
             ->assertHasErrors(["Ticket ABC-404 wasn't found in Jira (or Reviewer's Jira account can't see it), so the comment wasn't added."]);

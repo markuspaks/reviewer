@@ -46,6 +46,9 @@ class SelfReview extends TicketTool
             return $key;
         }
         $repositories = array_values($data['repositories']);
+        if ($denied = $this->deniedRepository($request, ...$repositories)) {
+            return $denied;
+        }
         $round = (int) ($data['round'] ?? 1);
         $max = self::MAX_ROUNDS;
         $list = implode(', ', $repositories);

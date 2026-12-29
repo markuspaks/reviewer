@@ -60,6 +60,9 @@ class GetPreviousComments extends Tool
             'repository.regex' => 'Use workspace/repository, e.g. "acme/api".',
             'states.*.in' => 'States can be merged, declined or open.',
         ]);
+        if ($denied = $this->deniedRepository($request, $data['repository'])) {
+            return $denied;
+        }
         if (!config('bitbucket.connections.alternative.username') || !config('bitbucket.connections.alternative.password')) {
             return Response::error('Reviewer has no Bitbucket credentials for agents: set BITBUCKET_EMAIL and BITBUCKET_API_TOKEN in its .env.');
         }

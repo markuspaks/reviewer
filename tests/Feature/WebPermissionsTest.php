@@ -51,7 +51,7 @@ class WebPermissionsTest extends TestCase
     public function test_only_the_roles_with_the_permission_may_use_an_action(string $method, string $url, array $allowedRoles): void
     {
         foreach (Role::ALL as $role) {
-            $response = $this->actingAs($this->user([$role], "$role@example.com", $role))->$method($url);
+            $response = $this->actingAs($this->withAccess($this->user([$role], "$role@example.com", $role), ['acme']))->$method($url);
             if (in_array($role, $allowedRoles, true)) {
                 $this->assertNotSame(403, $response->status(), "$role should be allowed: $method $url");
             } else {
@@ -66,7 +66,7 @@ class WebPermissionsTest extends TestCase
         $this->actingAs($this->user([Role::REVIEW_RULES_MANAGER], 'rules@example.com'))->get('files')->assertOk()->assertSee('Add a file');
         $this->actingAs($this->user([Role::REVIEWER], 'reader@example.com'))->get('files')->assertOk()->assertDontSee('Add a file')
             ->assertSee('Changing them takes the code rules manager or review rules manager role');
-        $this->actingAs($this->user([Role::REVIEWER], 'rev@example.com'))->get('pull-requests/acme/api/7')->assertRedirect(url('configuration') . '#bitbucket');
+        $this->actingAs($this->withAccess($this->user([Role::REVIEWER], 'rev@example.com'), ['acme']))->get('pull-requests/acme/api/7')->assertRedirect(url('configuration') . '#bitbucket');
     }
 
     public function test_everyone_may_open_their_account_page_and_change_their_password(): void

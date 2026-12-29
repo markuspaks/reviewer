@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $account_id
  * @property string|null $nickname
  * @property array $data Bitbucket user object
+ * @property string[]|null $workspaces slugs of the workspaces they are a member of; null until a full sync has run
  */
 class BitbucketUser extends Model
 {
@@ -20,10 +21,10 @@ class BitbucketUser extends Model
 
     public $incrementing = false;
 
-    protected $fillable = ['uuid', 'account_id', 'nickname', 'data'];
+    protected $fillable = ['uuid', 'account_id', 'nickname', 'data', 'workspaces'];
 
     protected function casts(): array
     {
-        return ['data' => 'array'];
+        return ['data' => 'array', 'workspaces' => 'array'];
     }
 }

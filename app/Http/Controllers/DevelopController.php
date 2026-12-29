@@ -19,7 +19,9 @@ class DevelopController extends Controller
     public function index(Request $request, Bitbucket $bitbucket): View
     {
         $tickets = JiraIssue::where('is_finished', false)->orderByDesc('issue_updated_on')->get()
-            ->reject(fn(JiraIssue $ticket) => $ticket->isInReview());
+            ->reject(fn(JiraIssue $ticket) => $ticket->isInReview())
+            // Only the Jira projects that the user's Atlassian account may browse.
+            ->filter($request->user()->access()->canSeeIssue(...));
 
         // Bitbucket and Jira share the Atlassian account ID.
         $member = $bitbucket->getAllUsers()['{' . $request->user()->uuid . '}'] ?? null;

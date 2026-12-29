@@ -32,6 +32,9 @@ class GetPullRequest extends Tool
         }
 
         $data = $request->validate(PullRequestArguments::rules());
+        if ($denied = $this->deniedRepository($request, $data['repository'])) {
+            return $denied;
+        }
         $snapshot = ReviewContext::findPullRequest($data['repository'], (int) $data['pull_request_id']);
         if ($snapshot === null) {
             return Response::error(PullRequestArguments::notFound($data['repository'], (int) $data['pull_request_id']));

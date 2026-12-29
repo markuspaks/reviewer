@@ -109,7 +109,9 @@ class Sync
             $slug = rawurlencode($workspace['slug']);
             if ($full) {
                 foreach ($this->fetchAllPages("workspaces/$slug/members", ['pagelen' => 100]) as $membership) {
-                    $users[$membership['user']['uuid']] = $membership['user'];
+                    $uuid = $membership['user']['uuid'];
+                    $users[$uuid] = $membership['user'] + ['workspaces' => $users[$uuid]['workspaces'] ?? []];
+                    $users[$uuid]['workspaces'][] = $workspace['slug'];
                 }
             }
             array_push($repositories, ...$this->fetchAllPages("repositories/$slug", [
@@ -165,12 +167,15 @@ class Sync
         $fetchedCount = array_sum(array_map(fn(array $site) => count($site['issues']), $issues));
         ($this->log)("$referencedCount Jira issues with pull requests, $fetchedCount fetched with the unfinished ones");
 
-        DB::transaction(function () use ($users, $snapshots, $issues, $issueKeys, $updatedOn) {
+        $projectAccess = $this->jiraSync->fetchAccess($issues, $full);
+
+        DB::transaction(function () use ($users, $snapshots, $issues, $issueKeys, $projectAccess, $updatedOn) {
             if ($users !== null) {
                 $this->saveUsers($users);
             }
             $this->saveSnapshots($snapshots);
             $this->jiraSync->save($issues, $issueKeys);
+            $this->jiraSync->saveAccess($issues, $projectAccess);
             Setting::setValue(self::REPOSITORY_UPDATED_ON, json_encode($updatedOn));
         });
 
@@ -384,10 +389,14 @@ class Sync
     protected function saveUsers(array $users): void
     {
         foreach ($users as $uuid => $user) {
+            // Which workspaces someone is a member of decides what they see (App\Auth\Access).
+            $workspaces = $user['workspaces'] ?? [];
+            unset($user['workspaces']);
             BitbucketUser::updateOrCreate(['uuid' => $uuid], [
                 'account_id' => $user['account_id'] ?? null,
                 'nickname' => $user['nickname'] ?? $user['display_name'] ?? null,
                 'data' => $user,
+                'workspaces' => array_values(array_unique($workspaces)),
             ]);
         }
         BitbucketUser::whereNotIn('uuid', array_keys($users))->delete();

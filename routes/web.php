@@ -12,6 +12,7 @@ use App\Http\Controllers\PullRequestReviewController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\RequireBitbucketToken;
+use App\Http\Middleware\RequireWorkspaceAccess;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -42,7 +43,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('files/{file}', [AgentFileController::class, 'destroy'])->can(Permission::AGENT_FILES_VIEW);
 
     Route::prefix('pull-requests/{workspace}/{repository}/{id}')
-        ->middleware(['can:' . Permission::PULL_REQUESTS_VIEW, RequireBitbucketToken::class])
+        ->middleware(['can:' . Permission::PULL_REQUESTS_VIEW, RequireWorkspaceAccess::class, RequireBitbucketToken::class])
         ->where(['workspace' => '[A-Za-z0-9_.-]+', 'repository' => '[A-Za-z0-9_.-]+', 'id' => '[0-9]+', 'comment' => '[0-9]+', 'draft' => '[0-9]+'])
         ->controller(PullRequestReviewController::class)
         ->group(function () {

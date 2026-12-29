@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\JiraIssue;
+use App\Models\JiraProject;
 use Illuminate\Support\Carbon;
 
 /**
@@ -80,6 +81,67 @@ class JiraSync
             }
         }
         JiraIssue::whereNotIn('site', array_keys($sites))->delete();
+    }
+
+    /**
+     * Who may browse each project that has synced issues, read from Jira without writing anything. Every project on a
+     * full sync, otherwise only the projects that are new here.
+     *
+     * @param array<string, array{issues: array<string, array>, complete: bool}> $sites from fetch()
+     * @return array<string, array<string, string[]>> account IDs per project prefix, per site; a project that couldn't
+     *         be read is left out
+     */
+    public function fetchAccess(array $sites, bool $full): array
+    {
+        $access = [];
+        foreach ($sites as $site => $fetched) {
+            $known = $full ? [] : JiraProject::where('site', $site)->pluck('key')->all();
+            foreach (array_diff(self::projectsOf($site, $fetched), $known) as $project) {
+                $accountIds = $this->jira->fetchProjectBrowsers($site, $project);
+                if ($accountIds !== null) {
+                    $access[$site][$project] = $accountIds;
+                }
+            }
+        }
+
+        return $access;
+    }
+
+    /**
+     * Write who may browse the projects and remove the projects that have no issues left. A project that couldn't be
+     * read keeps who it had.
+     *
+     * @param array<string, array{issues: array<string, array>, complete: bool}> $sites from fetch()
+     * @param array<string, array<string, string[]>> $access from fetchAccess()
+     */
+    public function saveAccess(array $sites, array $access): void
+    {
+        if ($sites === []) {
+            return;
+        }
+
+        foreach ($access as $site => $projects) {
+            foreach ($projects as $project => $accountIds) {
+                JiraProject::updateOrCreate(['site' => $site, 'key' => $project], ['account_ids' => $accountIds]);
+            }
+        }
+        foreach ($sites as $site => $fetched) {
+            JiraProject::where('site', $site)->whereNotIn('key', self::projectsOf($site, $fetched))->delete();
+        }
+        JiraProject::whereNotIn('site', array_keys($sites))->delete();
+    }
+
+    /**
+     * Prefixes of the projects with issues on the site: the fetched ones and those already stored.
+     *
+     * @param array{issues: array<string, array>, complete: bool} $fetched
+     * @return string[]
+     */
+    protected static function projectsOf(string $site, array $fetched): array
+    {
+        $keys = [...array_keys($fetched['issues']), ...JiraIssue::where('site', $site)->pluck('key')->all()];
+
+        return array_values(array_unique(array_map(fn(string $key) => strstr($key, '-', true), $keys)));
     }
 
     /**

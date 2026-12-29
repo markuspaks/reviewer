@@ -60,6 +60,7 @@ class Bitbucket
         $users = [];
         foreach (BitbucketUser::orderBy('nickname')->get() as $bitbucketUser) {
             $user = $bitbucketUser->data;
+            $user['workspaces'] = $bitbucketUser->workspaces ?? [];
             $user['email'] = $emails[str_replace(['{', '}'], '', $bitbucketUser->uuid)] ?? null;
             $users[$bitbucketUser->uuid] = $user;
         }
@@ -117,13 +118,14 @@ class Bitbucket
     /**
      * The users, each with the "tickets" in review that are assigned to them.
      *
+     * @param PullRequestGroup[]|null $tickets the tickets to pick from; every ticket in review by default
      * @return array<string, array>
      */
-    public function getUsersWithTicketsInReview(array $users): array
+    public function getUsersWithTicketsInReview(array $users, ?array $tickets = null): array
     {
         foreach ($users as $uuid => $user) {
             $users[$uuid]['tickets'] = array_values(array_filter(
-                $this->getTicketsInReview(),
+                $tickets ?? $this->getTicketsInReview(),
                 fn(PullRequestGroup $ticket) => $ticket->isAssignedTo([$uuid]),
             ));
         }
